@@ -41,10 +41,9 @@ class ValidationError(DeepSearchError):
     code = ErrorCode.VALIDATION
 
     def __init__(self, field: str, message: str, *, value: Any = None):
-        details = {"field": field}
-        if value is not None:
-            details["value"] = value
-        super().__init__(message, details=details)
+        # Do not echo arbitrary invalid values: callers may pass credentials or
+        # other sensitive input while constructing a model.
+        super().__init__(message, details={"field": field})
 
 
 class ProviderError(DeepSearchError):

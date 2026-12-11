@@ -38,6 +38,21 @@ class DomainModelTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             Evidence("e-1", "claim", "passage", "https://example.com", relevance_score=2.0)
 
+        with self.assertRaises(ValidationError):
+            SearchResult("https://example.com", "Example", snippet=None)
+
+        with self.assertRaises(ValidationError):
+            Document("https://example.com", "content", metadata={"length": 3})
+
+        with self.assertRaises(ValidationError):
+            Evidence("e-1", "claim", "passage", "https://example.com", relevance_score="high")
+
+        with self.assertRaises(ValidationError):
+            SearchPlan(self.question, (), (self.query,))
+
+        with self.assertRaises(ValidationError):
+            SearchPlan(self.question, (self.question,), (self.query,), assumptions="not-a-list")
+
     def test_nested_models_round_trip_deterministically(self) -> None:
         plan = SearchPlan(
             question=self.question,
@@ -65,7 +80,7 @@ class DomainModelTests(unittest.TestCase):
             documents=(document,),
             evidence=(evidence,),
             report=report,
-            errors=({"code": "provider_error"},),
+            errors=({"code": "provider_error", "message": "request failed", "details": {}},),
         )
 
         payload = {
@@ -88,6 +103,15 @@ class DomainModelTests(unittest.TestCase):
     def test_run_status_must_be_supported(self) -> None:
         with self.assertRaises(ValidationError):
             ResearchRun("run-1", self.question, status="unknown")
+
+        with self.assertRaises(ValidationError):
+            ResearchRun("run-1", self.question, status=[])
+
+        with self.assertRaises(ValidationError):
+            ResearchRun("run-1", self.question, errors=("not-an-error",))
+
+        with self.assertRaises(ValidationError):
+            ResearchReport(self.question, "answer", unresolved_questions="not-a-list")
 
 
 class ContractTests(unittest.TestCase):

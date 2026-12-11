@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import Any, ClassVar, Mapping
 from urllib.parse import urlparse
 
 from deep_search_agents.domain.errors import ValidationError
@@ -14,6 +14,45 @@ def _require_text(value: str, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValidationError(field_name, "must be a non-empty string", value=value)
     return value.strip()
+
+
+def _optional_text(value: str, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise ValidationError(field_name, "must be a string")
+    return value.strip()
+
+
+def _string_mapping(value: Mapping[str, str], field_name: str) -> dict[str, str]:
+    if not isinstance(value, Mapping):
+        raise ValidationError(field_name, "must be a mapping of strings")
+    if not all(isinstance(key, str) and isinstance(item, str) for key, item in value.items()):
+        raise ValidationError(field_name, "must be a mapping of strings")
+    return dict(value)
+
+
+def _tuple_value(value: Any, field_name: str) -> tuple[Any, ...]:
+    if isinstance(value, (str, bytes)):
+        raise ValidationError(field_name, "must be a sequence, not a string")
+    try:
+        return tuple(value)
+    except TypeError as error:
+        raise ValidationError(field_name, "must be a sequence") from error
+
+
+def _text_tuple(value: Any, field_name: str) -> tuple[str, ...]:
+    return tuple(_require_text(item, field_name) for item in _tuple_value(value, field_name))
+
+
+def _error_record(value: Mapping[str, Any]) -> dict[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ValidationError("errors", "must contain structured error mappings")
+    if not isinstance(value.get("code"), str) or not value["code"].strip():
+        raise ValidationError("errors", "each error must contain a non-empty code")
+    if not isinstance(value.get("message"), str) or not value["message"].strip():
+        raise ValidationError("errors", "each error must contain a non-empty message")
+    if "details" in value and not isinstance(value["details"], Mapping):
+        raise ValidationError("errors", "error details must be a mapping")
+    return dict(value)
 
 
 def _validate_url(value: str, field_name: str = "url") -> str:
@@ -88,10 +127,14 @@ class SearchPlan(Serializable):
     def __post_init__(self) -> None:
         if not isinstance(self.question, ResearchQuestion):
             raise ValidationError("question", "must be a ResearchQuestion")
-        object.__setattr__(self, "subquestions", tuple(self.subquestions))
-        object.__setattr__(self, "queries", tuple(self.queries))
-        object.__setattr__(self, "assumptions", tuple(self.assumptions))
-        object.__setattr__(self, "stopping_conditions", tuple(self.stopping_conditions))
+        object.__setattr__(self, "subquestions", _tuple_value(self.subquestions, "subquestions"))
+        object.__setattr__(self, "queries", _tuple_value(self.queries, "queries"))
+        object.__setattr__(self, "assumptions", _text_tuple(self.assumptions, "assumptions"))
+        object.__setattr__(
+            self,
+            "stopping_conditions",
+            _text_tuple(self.stopping_conditions, "stopping_conditions"),
+        )
         if not self.subquestions:
             raise ValidationError("subquestions", "must contain at least one question")
         if not self.queries:
@@ -123,9 +166,11 @@ class SearchResult(Serializable):
     def __post_init__(self) -> None:
         object.__setattr__(self, "url", _validate_url(self.url))
         object.__setattr__(self, "title", _require_text(self.title, "title"))
-        object.__setattr__(self, "snippet", self.snippet.strip())
+        object.__setattr__(self, "snippet", _optional_text(self.snippet, "snippet"))
         object.__setattr__(self, "query_id", _require_text(self.query_id, "query_id"))
-        if self.rank is not None and (not isinstance(self.rank, int) or self.rank < 1):
+        if self.rank is not None and (
+            isinstance(self.rank, bool) or not isinstance(self.rank, int) or self.rank < 1
+        ):
             raise ValidationError("rank", "must be a positive integer when provided", value=self.rank)
 
     @classmethod
@@ -145,9 +190,9 @@ class Document(Serializable):
         object.__setattr__(self, "url", _validate_url(self.url))
         if not isinstance(self.content, str):
             raise ValidationError("content", "must be a string")
-        object.__setattr__(self, "title", self.title.strip())
+        object.__setattr__(self, "title", _optional_text(self.title, "title"))
         object.__setattr__(self, "content_type", _require_text(self.content_type, "content_type"))
-        object.__setattr__(self, "metadata", dict(self.metadata))
+        object.__setattr__(self, "metadata", _string_mapping(self.metadata, "metadata"))
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Document":
@@ -168,8 +213,12 @@ class Evidence(Serializable):
         for name in ("evidence_id", "claim", "passage"):
             object.__setattr__(self, name, _require_text(getattr(self, name), name))
         object.__setattr__(self, "source_url", _validate_url(self.source_url, "source_url"))
-        object.__setattr__(self, "source_location", self.source_location.strip())
-        if not 0.0 <= self.relevance_score <= 1.0:
+        object.__setattr__(self, "source_location", _optional_text(self.source_location, "source_location"))
+        if (
+            isinstance(self.relevance_score, bool)
+            or not isinstance(self.relevance_score, (int, float))
+            or not 0.0 <= self.relevance_score <= 1.0
+        ):
             raise ValidationError("relevance_score", "must be between 0 and 1", value=self.relevance_score)
         object.__setattr__(self, "status", _require_text(self.status, "status"))
 
@@ -188,8 +237,8 @@ class Citation(Serializable):
     def __post_init__(self) -> None:
         object.__setattr__(self, "citation_id", _require_text(self.citation_id, "citation_id"))
         object.__setattr__(self, "source_url", _validate_url(self.source_url, "source_url"))
-        object.__setattr__(self, "title", self.title.strip())
-        object.__setattr__(self, "locator", self.locator.strip())
+        object.__setattr__(self, "title", _optional_text(self.title, "title"))
+        object.__setattr__(self, "locator", _optional_text(self.locator, "locator"))
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Citation":
@@ -208,8 +257,12 @@ class ResearchReport(Serializable):
             raise ValidationError("question", "must be a ResearchQuestion")
         if not isinstance(self.content, str):
             raise ValidationError("content", "must be a string")
-        object.__setattr__(self, "citations", tuple(self.citations))
-        object.__setattr__(self, "unresolved_questions", tuple(self.unresolved_questions))
+        object.__setattr__(self, "citations", _tuple_value(self.citations, "citations"))
+        object.__setattr__(
+            self,
+            "unresolved_questions",
+            _text_tuple(self.unresolved_questions, "unresolved_questions"),
+        )
         if not all(isinstance(item, Citation) for item in self.citations):
             raise ValidationError("citations", "must contain Citation values")
 
@@ -233,20 +286,26 @@ class ResearchRun(Serializable):
     report: ResearchReport | None = None
     errors: tuple[Mapping[str, Any], ...] = ()
 
-    VALID_STATUSES = frozenset({"pending", "running", "completed", "failed"})
+    VALID_STATUSES: ClassVar[frozenset[str]] = frozenset(
+        {"pending", "running", "completed", "failed"}
+    )
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "run_id", _require_text(self.run_id, "run_id"))
         if not isinstance(self.question, ResearchQuestion):
             raise ValidationError("question", "must be a ResearchQuestion")
-        if self.status not in self.VALID_STATUSES:
+        if not isinstance(self.status, str) or self.status not in self.VALID_STATUSES:
             raise ValidationError("status", "is not a supported run status", value=self.status)
         if self.plan is not None and not isinstance(self.plan, SearchPlan):
             raise ValidationError("plan", "must be a SearchPlan when provided")
-        object.__setattr__(self, "results", tuple(self.results))
-        object.__setattr__(self, "documents", tuple(self.documents))
-        object.__setattr__(self, "evidence", tuple(self.evidence))
-        object.__setattr__(self, "errors", tuple(dict(error) for error in self.errors))
+        object.__setattr__(self, "results", _tuple_value(self.results, "results"))
+        object.__setattr__(self, "documents", _tuple_value(self.documents, "documents"))
+        object.__setattr__(self, "evidence", _tuple_value(self.evidence, "evidence"))
+        object.__setattr__(
+            self,
+            "errors",
+            tuple(_error_record(error) for error in _tuple_value(self.errors, "errors")),
+        )
         if not all(isinstance(item, SearchResult) for item in self.results):
             raise ValidationError("results", "must contain SearchResult values")
         if not all(isinstance(item, Document) for item in self.documents):
