@@ -1,0 +1,41 @@
+"""Deterministic test providers, fixtures, and domain-model builders."""
+
+from deep_search_agents.testing.fixtures import (
+    CONFLICTING_DOCUMENTS,
+    DUPLICATE_SEARCH_RESULTS,
+    EMPTY_SEARCH_RESULTS,
+    MALFORMED_SEARCH_RESULT_DATA,
+    NORMAL_SEARCH_RESULTS,
+    FakePageFetcher,
+    FakeSearchProvider,
+    deterministic_config,
+    make_citation,
+    make_document,
+    make_evidence,
+    make_plan,
+    make_question,
+    make_report,
+    make_result,
+    make_run,
+    make_query,
+)
+
+__all__ = [
+    "CONFLICTING_DOCUMENTS",
+    "DUPLICATE_SEARCH_RESULTS",
+    "EMPTY_SEARCH_RESULTS",
+    "FakePageFetcher",
+    "FakeSearchProvider",
+    "MALFORMED_SEARCH_RESULT_DATA",
+    "NORMAL_SEARCH_RESULTS",
+    "deterministic_config",
+    "make_citation",
+    "make_document",
+    "make_evidence",
+    "make_plan",
+    "make_question",
+    "make_query",
+    "make_report",
+    "make_result",
+    "make_run",
+]
