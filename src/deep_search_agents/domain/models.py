@@ -1,0 +1,270 @@
+"""Validated, serializable domain models for research runs."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any, Mapping
+from urllib.parse import urlparse
+
+from deep_search_agents.domain.errors import ValidationError
+
+
+def _require_text(value: str, field_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValidationError(field_name, "must be a non-empty string", value=value)
+    return value.strip()
+
+
+def _validate_url(value: str, field_name: str = "url") -> str:
+    value = _require_text(value, field_name)
+    parsed = urlparse(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValidationError(field_name, "must be an absolute HTTP(S) URL", value=value)
+    return value
+
+
+def _json_value(value: Any) -> Any:
+    if hasattr(value, "to_dict"):
+        return value.to_dict()
+    if isinstance(value, Mapping):
+        return {str(key): _json_value(value[key]) for key in sorted(value, key=str)}
+    if isinstance(value, (tuple, list)):
+        return [_json_value(item) for item in value]
+    return value
+
+
+class Serializable:
+    """Mixin providing deterministic dictionary and JSON serialization."""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            key: _json_value(value)
+            for key, value in sorted(self.__dict__.items())
+        }
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+
+
+@dataclass(frozen=True)
+class ResearchQuestion(Serializable):
+    text: str
+    question_id: str = "question-1"
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "text", _require_text(self.text, "text"))
+        object.__setattr__(self, "question_id", _require_text(self.question_id, "question_id"))
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "ResearchQuestion":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
+class SearchQuery(Serializable):
+    query: str
+    purpose: str
+    query_id: str = "query-1"
+    question_id: str = "question-1"
+
+    def __post_init__(self) -> None:
+        for name in ("query", "purpose", "query_id", "question_id"):
+            object.__setattr__(self, name, _require_text(getattr(self, name), name))
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "SearchQuery":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
+class SearchPlan(Serializable):
+    question: ResearchQuestion
+    subquestions: tuple[ResearchQuestion, ...]
+    queries: tuple[SearchQuery, ...]
+    assumptions: tuple[str, ...] = ()
+    stopping_conditions: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.question, ResearchQuestion):
+            raise ValidationError("question", "must be a ResearchQuestion")
+        object.__setattr__(self, "subquestions", tuple(self.subquestions))
+        object.__setattr__(self, "queries", tuple(self.queries))
+        object.__setattr__(self, "assumptions", tuple(self.assumptions))
+        object.__setattr__(self, "stopping_conditions", tuple(self.stopping_conditions))
+        if not self.subquestions:
+            raise ValidationError("subquestions", "must contain at least one question")
+        if not self.queries:
+            raise ValidationError("queries", "must contain at least one search query")
+        if not all(isinstance(item, ResearchQuestion) for item in self.subquestions):
+            raise ValidationError("subquestions", "must contain ResearchQuestion values")
+        if not all(isinstance(item, SearchQuery) for item in self.queries):
+            raise ValidationError("queries", "must contain SearchQuery values")
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "SearchPlan":
+        values = dict(data)
+        values["question"] = ResearchQuestion.from_dict(values["question"])
+        values["subquestions"] = tuple(
+            ResearchQuestion.from_dict(item) for item in values["subquestions"]
+        )
+        values["queries"] = tuple(SearchQuery.from_dict(item) for item in values["queries"])
+        return cls(**values)
+
+
+@dataclass(frozen=True)
+class SearchResult(Serializable):
+    url: str
+    title: str
+    snippet: str = ""
+    query_id: str = "query-1"
+    rank: int | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "url", _validate_url(self.url))
+        object.__setattr__(self, "title", _require_text(self.title, "title"))
+        object.__setattr__(self, "snippet", self.snippet.strip())
+        object.__setattr__(self, "query_id", _require_text(self.query_id, "query_id"))
+        if self.rank is not None and (not isinstance(self.rank, int) or self.rank < 1):
+            raise ValidationError("rank", "must be a positive integer when provided", value=self.rank)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "SearchResult":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
+class Document(Serializable):
+    url: str
+    content: str
+    title: str = ""
+    content_type: str = "text/html"
+    metadata: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "url", _validate_url(self.url))
+        if not isinstance(self.content, str):
+            raise ValidationError("content", "must be a string")
+        object.__setattr__(self, "title", self.title.strip())
+        object.__setattr__(self, "content_type", _require_text(self.content_type, "content_type"))
+        object.__setattr__(self, "metadata", dict(self.metadata))
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Document":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
+class Evidence(Serializable):
+    evidence_id: str
+    claim: str
+    passage: str
+    source_url: str
+    source_location: str = ""
+    relevance_score: float = 0.0
+    status: str = "candidate"
+
+    def __post_init__(self) -> None:
+        for name in ("evidence_id", "claim", "passage"):
+            object.__setattr__(self, name, _require_text(getattr(self, name), name))
+        object.__setattr__(self, "source_url", _validate_url(self.source_url, "source_url"))
+        object.__setattr__(self, "source_location", self.source_location.strip())
+        if not 0.0 <= self.relevance_score <= 1.0:
+            raise ValidationError("relevance_score", "must be between 0 and 1", value=self.relevance_score)
+        object.__setattr__(self, "status", _require_text(self.status, "status"))
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Evidence":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
+class Citation(Serializable):
+    citation_id: str
+    source_url: str
+    title: str = ""
+    locator: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "citation_id", _require_text(self.citation_id, "citation_id"))
+        object.__setattr__(self, "source_url", _validate_url(self.source_url, "source_url"))
+        object.__setattr__(self, "title", self.title.strip())
+        object.__setattr__(self, "locator", self.locator.strip())
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Citation":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
+class ResearchReport(Serializable):
+    question: ResearchQuestion
+    content: str
+    citations: tuple[Citation, ...] = ()
+    unresolved_questions: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.question, ResearchQuestion):
+            raise ValidationError("question", "must be a ResearchQuestion")
+        if not isinstance(self.content, str):
+            raise ValidationError("content", "must be a string")
+        object.__setattr__(self, "citations", tuple(self.citations))
+        object.__setattr__(self, "unresolved_questions", tuple(self.unresolved_questions))
+        if not all(isinstance(item, Citation) for item in self.citations):
+            raise ValidationError("citations", "must contain Citation values")
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "ResearchReport":
+        values = dict(data)
+        values["question"] = ResearchQuestion.from_dict(values["question"])
+        values["citations"] = tuple(Citation.from_dict(item) for item in values.get("citations", ()))
+        return cls(**values)
+
+
+@dataclass(frozen=True)
+class ResearchRun(Serializable):
+    run_id: str
+    question: ResearchQuestion
+    status: str = "pending"
+    plan: SearchPlan | None = None
+    results: tuple[SearchResult, ...] = ()
+    documents: tuple[Document, ...] = ()
+    evidence: tuple[Evidence, ...] = ()
+    report: ResearchReport | None = None
+    errors: tuple[Mapping[str, Any], ...] = ()
+
+    VALID_STATUSES = frozenset({"pending", "running", "completed", "failed"})
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "run_id", _require_text(self.run_id, "run_id"))
+        if not isinstance(self.question, ResearchQuestion):
+            raise ValidationError("question", "must be a ResearchQuestion")
+        if self.status not in self.VALID_STATUSES:
+            raise ValidationError("status", "is not a supported run status", value=self.status)
+        if self.plan is not None and not isinstance(self.plan, SearchPlan):
+            raise ValidationError("plan", "must be a SearchPlan when provided")
+        object.__setattr__(self, "results", tuple(self.results))
+        object.__setattr__(self, "documents", tuple(self.documents))
+        object.__setattr__(self, "evidence", tuple(self.evidence))
+        object.__setattr__(self, "errors", tuple(dict(error) for error in self.errors))
+        if not all(isinstance(item, SearchResult) for item in self.results):
+            raise ValidationError("results", "must contain SearchResult values")
+        if not all(isinstance(item, Document) for item in self.documents):
+            raise ValidationError("documents", "must contain Document values")
+        if not all(isinstance(item, Evidence) for item in self.evidence):
+            raise ValidationError("evidence", "must contain Evidence values")
+        if self.report is not None and not isinstance(self.report, ResearchReport):
+            raise ValidationError("report", "must be a ResearchReport when provided")
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "ResearchRun":
+        values = dict(data)
+        values["question"] = ResearchQuestion.from_dict(values["question"])
+        if values.get("plan") is not None:
+            values["plan"] = SearchPlan.from_dict(values["plan"])
+        values["results"] = tuple(SearchResult.from_dict(item) for item in values.get("results", ()))
+        values["documents"] = tuple(Document.from_dict(item) for item in values.get("documents", ()))
+        values["evidence"] = tuple(Evidence.from_dict(item) for item in values.get("evidence", ()))
+        if values.get("report") is not None:
+            values["report"] = ResearchReport.from_dict(values["report"])
+        return cls(**values)
