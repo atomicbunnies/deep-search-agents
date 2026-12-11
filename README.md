@@ -11,8 +11,14 @@ Python 3.10 or newer is required. No API keys or external services are needed
 for Phase 0.
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate       # Windows: .venv\\Scripts\\activate
+# macOS/Linux
+python3 -m venv .venv
+source .venv/bin/activate
+
+# Windows (PowerShell)
+# py -m venv .venv
+# .venv\\Scripts\\Activate.ps1
+
 python -m pip install -e ".[dev]"
 cp .env.example .env
 python -m deep_search_agents
@@ -23,8 +29,12 @@ The application prints a local readiness status. Run the tests with:
 ```bash
 python -m unittest discover -s tests
 # or, after installing the development extra:
-pytest
+python -m pytest
 ```
+
+Run the test commands from the repository root after activating the virtual
+environment and completing the editable installation above. The installation
+makes the `src/` package importable without setting `PYTHONPATH` manually.
 
 ## Project layout
 
