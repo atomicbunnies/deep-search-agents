@@ -11,17 +11,30 @@ from deep_search_agents.search.collection import (
 )
 from deep_search_agents.search.fetcher import HttpPageFetcher, PageResponse
 from deep_search_agents.search.provider import JsonSearchProvider
-from deep_search_agents.search.agent import ResearchRunCoordinator, RunLimits
+from deep_search_agents.search.agent import (
+    GapAnalyzer,
+    GapAssessment,
+    IterativeSearchAgent,
+    NoOpGapAnalyzer,
+    ResearchGap,
+    ResearchRunCoordinator,
+    RunLimits,
+)
 
 __all__ = [
     "CollectionBatch",
     "CollectionFailure",
     "CollectedDocument",
     "HttpPageFetcher",
+    "GapAnalyzer",
+    "GapAssessment",
+    "IterativeSearchAgent",
     "JsonSearchProvider",
+    "NoOpGapAnalyzer",
     "NormalizedResult",
     "PageResponse",
     "ResearchRunCoordinator",
+    "ResearchGap",
     "RunLimits",
     "canonicalize_url",
     "collect_pages",

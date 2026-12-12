@@ -295,6 +295,37 @@ class RunAction(Serializable):
 
 
 @dataclass(frozen=True)
+class RunTraceEvent(Serializable):
+    """A continuation or stopping decision recorded by an iterative agent."""
+
+    round_number: int
+    decision: str
+    reason: str
+    gap_ids: tuple[str, ...] = ()
+    query_ids: tuple[str, ...] = ()
+
+    VALID_DECISIONS: ClassVar[frozenset[str]] = frozenset({"continue", "stop"})
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.round_number, bool)
+            or not isinstance(self.round_number, int)
+            or self.round_number < 1
+        ):
+            raise ValidationError("round_number", "must be a positive integer", value=self.round_number)
+        object.__setattr__(self, "decision", _require_text(self.decision, "decision"))
+        object.__setattr__(self, "reason", _require_text(self.reason, "reason"))
+        object.__setattr__(self, "gap_ids", _text_tuple(self.gap_ids, "gap_ids"))
+        object.__setattr__(self, "query_ids", _text_tuple(self.query_ids, "query_ids"))
+        if self.decision not in self.VALID_DECISIONS:
+            raise ValidationError("decision", "is not a supported trace decision")
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "RunTraceEvent":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
 class SearchResult(Serializable):
     url: str
     title: str
@@ -427,6 +458,7 @@ class ResearchRun(Serializable):
     report: ResearchReport | None = None
     errors: tuple[Mapping[str, Any], ...] = ()
     actions: tuple[RunAction, ...] = ()
+    trace: tuple[RunTraceEvent, ...] = ()
 
     VALID_STATUSES: ClassVar[frozenset[str]] = frozenset(
         {"pending", "running", "completed", "failed"}
@@ -453,6 +485,7 @@ class ResearchRun(Serializable):
             "actions",
             _tuple_value(self.actions, "actions"),
         )
+        object.__setattr__(self, "trace", _tuple_value(self.trace, "trace"))
         if not all(isinstance(item, SearchResult) for item in self.results):
             raise ValidationError("results", "must contain SearchResult values")
         if not all(isinstance(item, Document) for item in self.documents):
@@ -461,6 +494,8 @@ class ResearchRun(Serializable):
             raise ValidationError("evidence", "must contain Evidence values")
         if not all(isinstance(item, RunAction) for item in self.actions):
             raise ValidationError("actions", "must contain RunAction values")
+        if not all(isinstance(item, RunTraceEvent) for item in self.trace):
+            raise ValidationError("trace", "must contain RunTraceEvent values")
         if self.report is not None and not isinstance(self.report, ResearchReport):
             raise ValidationError("report", "must be a ResearchReport when provided")
 
@@ -474,6 +509,7 @@ class ResearchRun(Serializable):
         values["documents"] = tuple(Document.from_dict(item) for item in values.get("documents", ()))
         values["evidence"] = tuple(Evidence.from_dict(item) for item in values.get("evidence", ()))
         values["actions"] = tuple(RunAction.from_dict(item) for item in values.get("actions", ()))
+        values["trace"] = tuple(RunTraceEvent.from_dict(item) for item in values.get("trace", ()))
         if values.get("report") is not None:
             values["report"] = ResearchReport.from_dict(values["report"])
         return cls(**values)
