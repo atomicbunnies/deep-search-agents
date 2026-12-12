@@ -11,6 +11,7 @@ from deep_search_agents.search.collection import (
 )
 from deep_search_agents.search.fetcher import HttpPageFetcher, PageResponse
 from deep_search_agents.search.provider import JsonSearchProvider
+from deep_search_agents.search.agent import ResearchRunCoordinator, RunLimits
 
 __all__ = [
     "CollectionBatch",
@@ -20,6 +21,8 @@ __all__ = [
     "JsonSearchProvider",
     "NormalizedResult",
     "PageResponse",
+    "ResearchRunCoordinator",
+    "RunLimits",
     "canonicalize_url",
     "collect_pages",
     "normalize_and_deduplicate",

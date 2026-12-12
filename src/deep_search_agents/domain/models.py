@@ -255,6 +255,46 @@ class ResearchDecomposition(Serializable):
 
 
 @dataclass(frozen=True)
+class RunAction(Serializable):
+    """The inspectable final state of one bounded search-run action."""
+
+    action_id: str
+    action_type: str
+    target_id: str
+    status: str
+    round_number: int = 1
+    message: str = ""
+    details: Mapping[str, Any] = field(default_factory=dict)
+
+    VALID_TYPES: ClassVar[frozenset[str]] = frozenset({"search", "fetch"})
+    VALID_STATUSES: ClassVar[frozenset[str]] = frozenset(
+        {"pending", "running", "completed", "failed", "skipped"}
+    )
+
+    def __post_init__(self) -> None:
+        for name in ("action_id", "action_type", "target_id", "status"):
+            object.__setattr__(self, name, _require_text(getattr(self, name), name))
+        object.__setattr__(self, "message", _optional_text(self.message, "message"))
+        if self.action_type not in self.VALID_TYPES:
+            raise ValidationError("action_type", "is not a supported run action type")
+        if self.status not in self.VALID_STATUSES:
+            raise ValidationError("status", "is not a supported run action status")
+        if (
+            isinstance(self.round_number, bool)
+            or not isinstance(self.round_number, int)
+            or self.round_number < 1
+        ):
+            raise ValidationError("round_number", "must be a positive integer", value=self.round_number)
+        if not isinstance(self.details, Mapping):
+            raise ValidationError("details", "must be a mapping")
+        object.__setattr__(self, "details", dict(self.details))
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "RunAction":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
 class SearchResult(Serializable):
     url: str
     title: str
@@ -386,6 +426,7 @@ class ResearchRun(Serializable):
     evidence: tuple[Evidence, ...] = ()
     report: ResearchReport | None = None
     errors: tuple[Mapping[str, Any], ...] = ()
+    actions: tuple[RunAction, ...] = ()
 
     VALID_STATUSES: ClassVar[frozenset[str]] = frozenset(
         {"pending", "running", "completed", "failed"}
@@ -407,12 +448,19 @@ class ResearchRun(Serializable):
             "errors",
             tuple(_error_record(error) for error in _tuple_value(self.errors, "errors")),
         )
+        object.__setattr__(
+            self,
+            "actions",
+            _tuple_value(self.actions, "actions"),
+        )
         if not all(isinstance(item, SearchResult) for item in self.results):
             raise ValidationError("results", "must contain SearchResult values")
         if not all(isinstance(item, Document) for item in self.documents):
             raise ValidationError("documents", "must contain Document values")
         if not all(isinstance(item, Evidence) for item in self.evidence):
             raise ValidationError("evidence", "must contain Evidence values")
+        if not all(isinstance(item, RunAction) for item in self.actions):
+            raise ValidationError("actions", "must contain RunAction values")
         if self.report is not None and not isinstance(self.report, ResearchReport):
             raise ValidationError("report", "must be a ResearchReport when provided")
 
@@ -425,6 +473,7 @@ class ResearchRun(Serializable):
         values["results"] = tuple(SearchResult.from_dict(item) for item in values.get("results", ()))
         values["documents"] = tuple(Document.from_dict(item) for item in values.get("documents", ()))
         values["evidence"] = tuple(Evidence.from_dict(item) for item in values.get("evidence", ()))
+        values["actions"] = tuple(RunAction.from_dict(item) for item in values.get("actions", ()))
         if values.get("report") is not None:
             values["report"] = ResearchReport.from_dict(values["report"])
         return cls(**values)
