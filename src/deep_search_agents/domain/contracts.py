@@ -9,6 +9,7 @@ from deep_search_agents.domain.models import (
     Citation,
     Document,
     Evidence,
+    ResearchDecomposition,
     ResearchQuestion,
     ResearchReport,
     SearchPlan,
@@ -36,6 +37,13 @@ class Planner(Protocol):
     """Create a bounded plan for a research question."""
 
     def plan(self, question: ResearchQuestion) -> SearchPlan: ...
+
+
+@runtime_checkable
+class QuestionDecomposer(Protocol):
+    """Break a research question into bounded, evidence-oriented objectives."""
+
+    def decompose(self, question: ResearchQuestion) -> ResearchDecomposition: ...
 
 
 @runtime_checkable

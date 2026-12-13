@@ -90,10 +90,18 @@ class Serializable:
 class ResearchQuestion(Serializable):
     text: str
     question_id: str = "question-1"
+    objective: str = ""
+    evidence_targets: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "text", _require_text(self.text, "text"))
         object.__setattr__(self, "question_id", _require_text(self.question_id, "question_id"))
+        object.__setattr__(self, "objective", _optional_text(self.objective, "objective"))
+        object.__setattr__(
+            self,
+            "evidence_targets",
+            _text_tuple(self.evidence_targets, "evidence_targets"),
+        )
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "ResearchQuestion":
@@ -106,10 +114,13 @@ class SearchQuery(Serializable):
     purpose: str
     query_id: str = "query-1"
     question_id: str = "question-1"
+    objective_id: str = ""
 
     def __post_init__(self) -> None:
         for name in ("query", "purpose", "query_id", "question_id"):
             object.__setattr__(self, name, _require_text(getattr(self, name), name))
+        objective_id = self.objective_id or self.question_id
+        object.__setattr__(self, "objective_id", _require_text(objective_id, "objective_id"))
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "SearchQuery":
@@ -123,6 +134,9 @@ class SearchPlan(Serializable):
     queries: tuple[SearchQuery, ...]
     assumptions: tuple[str, ...] = ()
     stopping_conditions: tuple[str, ...] = ()
+    risks: tuple[str, ...] = ()
+    max_queries: int = 10
+    max_query_length: int = 160
 
     def __post_init__(self) -> None:
         if not isinstance(self.question, ResearchQuestion):
@@ -135,6 +149,23 @@ class SearchPlan(Serializable):
             "stopping_conditions",
             _text_tuple(self.stopping_conditions, "stopping_conditions"),
         )
+        object.__setattr__(self, "risks", _text_tuple(self.risks, "risks"))
+        if (
+            isinstance(self.max_queries, bool)
+            or not isinstance(self.max_queries, int)
+            or self.max_queries < 1
+        ):
+            raise ValidationError("max_queries", "must be a positive integer", value=self.max_queries)
+        if (
+            isinstance(self.max_query_length, bool)
+            or not isinstance(self.max_query_length, int)
+            or self.max_query_length < 1
+        ):
+            raise ValidationError(
+                "max_query_length",
+                "must be a positive integer",
+                value=self.max_query_length,
+            )
         if not self.subquestions:
             raise ValidationError("subquestions", "must contain at least one question")
         if not self.queries:
@@ -143,6 +174,16 @@ class SearchPlan(Serializable):
             raise ValidationError("subquestions", "must contain ResearchQuestion values")
         if not all(isinstance(item, SearchQuery) for item in self.queries):
             raise ValidationError("queries", "must contain SearchQuery values")
+        question_ids = {item.question_id for item in self.subquestions}
+        if len(question_ids) != len(self.subquestions):
+            raise ValidationError("subquestions", "question IDs must be unique")
+        if len(self.queries) > self.max_queries:
+            raise ValidationError("queries", "exceeds max_queries", value=len(self.queries))
+        if any(len(item.query) > self.max_query_length for item in self.queries):
+            raise ValidationError("queries", "contains a query longer than max_query_length")
+        allowed_objective_ids = question_ids | {self.question.question_id}
+        if any(item.objective_id not in allowed_objective_ids for item in self.queries):
+            raise ValidationError("queries", "each query must reference a sub-question objective")
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "SearchPlan":
@@ -152,6 +193,64 @@ class SearchPlan(Serializable):
             ResearchQuestion.from_dict(item) for item in values["subquestions"]
         )
         values["queries"] = tuple(SearchQuery.from_dict(item) for item in values["queries"])
+        return cls(**values)
+
+
+@dataclass(frozen=True)
+class ResearchDecomposition(Serializable):
+    """A bounded, inspectable decomposition of an original research question."""
+
+    question: ResearchQuestion
+    subquestions: tuple[ResearchQuestion, ...]
+    ambiguous: bool = False
+    notes: tuple[str, ...] = ()
+    max_subquestions: int = 5
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.question, ResearchQuestion):
+            raise ValidationError("question", "must be a ResearchQuestion")
+        object.__setattr__(self, "subquestions", _tuple_value(self.subquestions, "subquestions"))
+        object.__setattr__(self, "notes", _text_tuple(self.notes, "notes"))
+        if (
+            isinstance(self.max_subquestions, bool)
+            or not isinstance(self.max_subquestions, int)
+            or self.max_subquestions < 1
+        ):
+            raise ValidationError(
+                "max_subquestions",
+                "must be a positive integer",
+                value=self.max_subquestions,
+            )
+        if not isinstance(self.ambiguous, bool):
+            raise ValidationError("ambiguous", "must be a boolean")
+        if not self.subquestions:
+            raise ValidationError("subquestions", "must contain at least one question")
+        if len(self.subquestions) > self.max_subquestions:
+            raise ValidationError(
+                "subquestions",
+                "exceeds max_subquestions",
+                value=len(self.subquestions),
+            )
+        if not all(isinstance(item, ResearchQuestion) for item in self.subquestions):
+            raise ValidationError("subquestions", "must contain ResearchQuestion values")
+        if any(not item.objective or not item.evidence_targets for item in self.subquestions):
+            raise ValidationError(
+                "subquestions",
+                "each sub-question must define an objective and evidence targets",
+            )
+        question_ids = {item.question_id for item in self.subquestions}
+        if len(question_ids) != len(self.subquestions):
+            raise ValidationError("subquestions", "question IDs must be unique")
+        if self.ambiguous and not self.notes:
+            raise ValidationError("notes", "ambiguous decompositions require an explanatory note")
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "ResearchDecomposition":
+        values = dict(data)
+        values["question"] = ResearchQuestion.from_dict(values["question"])
+        values["subquestions"] = tuple(
+            ResearchQuestion.from_dict(item) for item in values["subquestions"]
+        )
         return cls(**values)
 
 
