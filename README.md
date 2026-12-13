@@ -32,6 +32,42 @@ python -m unittest discover -s tests
 python -m pytest
 ```
 
+Run the deterministic baseline-versus-agent evaluation with:
+
+```bash
+deep-search-evaluate --output-dir evaluation_results
+```
+
+The runner emits machine-readable results, a comparison CSV, an analysis
+summary, and an SVG metric chart. See [M8 evaluation protocol](docs/evaluation.md)
+for metric definitions, data provenance, holdout policy, ablation and
+sensitivity configurations, limitations, and the M6 integration boundary.
+
+Launch the deterministic local website with:
+
+```bash
+deep-search-web
+```
+
+Then open `http://127.0.0.1:8000`. The local demo accepts a question, exposes
+observable run progress, and renders a cited report with source and evidence
+views without network access or API keys. See the [M7 web interface](docs/web-interface.md)
+for the API contract, architecture, configuration, limitations, and exact M6
+integration steps.
+
+To use live Tavily retrieval, export the repository-root `.env` and select
+live mode:
+
+```bash
+set -a
+source .env
+set +a
+deep-search-web --mode live
+```
+
+Development mode supports Tavily's rate-limited keyless access. Add a Tavily
+key as `SEARCH_API_KEY` for the free monthly allowance or before production.
+
 Run the test commands from the repository root after activating the virtual
 environment and completing the editable installation above. The installation
 makes the `src/` package importable without setting `PYTHONPATH` manually.
@@ -42,13 +78,14 @@ makes the `src/` package importable without setting `PYTHONPATH` manually.
 src/deep_search_agents/
   search/       future search planning and retrieval
   evidence/     future evidence analysis and verification
-  evaluation/   future baseline comparison and evaluation
-  ui/           local command-line entry point
+  evaluation/   baseline comparison, metrics, and evaluation artifacts
+  ui/           command-line and local web application entry points
 tests/          smoke tests
 ```
 
-Phase 0 deliberately does not implement web search, LLM calls, report
-generation, or evaluation logic.
+The project remains dependency-light and supports deterministic offline
+evaluation. Live provider and production report integration still require the
+corresponding configuration and milestone components.
 
 See [Configuration](docs/configuration.md) for supported environment variables,
 safe local defaults, and secret-handling guidance.

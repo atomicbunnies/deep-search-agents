@@ -1,7 +1,81 @@
-"""Placeholder boundary for one-shot baseline evaluation."""
+"""One-pass baseline that reuses production planning and pipeline contracts."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+
+from deep_search_agents.domain import (
+    Citation,
+    Evidence,
+    EvidenceAnalyzer,
+    Planner,
+    ReportGenerator,
+    ResearchQuestion,
+    ResearchRun,
+)
+from deep_search_agents.search import ResearchRunCoordinator
 
 
-def baseline_not_implemented() -> str:
-    """Make the Phase 0 boundary explicit without running an evaluation."""
+CitationBuilder = Callable[[ResearchRun, Sequence[Evidence]], Sequence[Citation]]
+ReportValidator = Callable[[object], object]
 
-    return "Baseline evaluation is planned for a future phase."
+
+class OneShotBaseline:
+    """Plan once, search once, and optionally use shared M5/M6 components.
+
+    The baseline deliberately does not call ``IterativeSearchAgent``. Injecting
+    the same analyzer, report generator, citation builder, and validator used by
+    the agentic workflow isolates iterative search as the main treatment.
+    """
+
+    def __init__(
+        self,
+        planner: Planner,
+        coordinator: ResearchRunCoordinator,
+        *,
+        evidence_analyzer: EvidenceAnalyzer | None = None,
+        report_generator: ReportGenerator | None = None,
+        citation_builder: CitationBuilder | None = None,
+        report_validator: ReportValidator | None = None,
+    ) -> None:
+        self.planner = planner
+        self.coordinator = coordinator
+        self.evidence_analyzer = evidence_analyzer
+        self.report_generator = report_generator
+        self.citation_builder = citation_builder
+        self.report_validator = report_validator
+        if report_generator is not None and citation_builder is None:
+            raise ValueError("citation_builder is required when report_generator is configured")
+
+    def run(self, question: ResearchQuestion, run_id: str = "baseline-run") -> ResearchRun:
+        plan = self.planner.plan(question)
+        run = self.coordinator.execute(plan, run_id=run_id)
+        evidence = tuple(run.evidence)
+        if self.evidence_analyzer is not None:
+            evidence = tuple(self.evidence_analyzer.analyze(question, run.documents))
+
+        report = run.report
+        if self.report_generator is not None:
+            citations = tuple(self.citation_builder(run, evidence))  # type: ignore[misc]
+            report = self.report_generator.generate(question, evidence, citations)
+            if self.report_validator is not None:
+                self.report_validator(report)
+
+        return ResearchRun(
+            run_id=run.run_id,
+            question=run.question,
+            status=run.status,
+            plan=run.plan,
+            results=run.results,
+            documents=run.documents,
+            evidence=evidence,
+            report=report,
+            errors=run.errors,
+            actions=run.actions,
+            trace=run.trace,
+        )
+
+    execute = run
+
+
+__all__ = ["CitationBuilder", "OneShotBaseline", "ReportValidator"]

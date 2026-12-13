@@ -150,6 +150,7 @@ class AppConfig:
 
     VALID_ENVIRONMENTS = frozenset({"development", "test", "production"})
     LOCAL_PROVIDER = "local"
+    DEVELOPMENT_KEYLESS_SEARCH_PROVIDERS = frozenset({"tavily"})
 
     def __post_init__(self) -> None:
         for name in (
@@ -196,7 +197,15 @@ class AppConfig:
             if isinstance(value, str):
                 object.__setattr__(self, name.lower(), value.strip() or None)
 
-        if self.search_provider != self.LOCAL_PROVIDER and not self.search_api_key:
+        keyless_development_search = (
+            self.app_env != "production"
+            and self.search_provider in self.DEVELOPMENT_KEYLESS_SEARCH_PROVIDERS
+        )
+        if (
+            self.search_provider != self.LOCAL_PROVIDER
+            and not self.search_api_key
+            and not keyless_development_search
+        ):
             raise ConfigurationError(
                 f"SEARCH_API_KEY is required when SEARCH_PROVIDER is {self.search_provider!r}",
                 field_name="SEARCH_API_KEY",
@@ -216,6 +225,11 @@ class AppConfig:
                 raise ConfigurationError(
                     "production requires a non-local MODEL_PROVIDER",
                     field_name="MODEL_PROVIDER",
+                )
+            if self.search_provider == "tavily" and not self.search_api_key:
+                raise ConfigurationError(
+                    "production Tavily search requires SEARCH_API_KEY",
+                    field_name="SEARCH_API_KEY",
                 )
 
     @classmethod

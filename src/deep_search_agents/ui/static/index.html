@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Run deterministic evidence-backed research locally.">
+    <title>Deep Search Agents</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Deep Search Agents home">
+        <span class="brand-mark" aria-hidden="true">DS</span>
+        <span>Deep Search Agents</span>
+      </a>
+      <span id="mode-badge" class="mode-badge">Checking research mode…</span>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <p class="eyebrow">Evidence-aware research workflow</p>
+        <h1 id="page-title">Ask a question. Inspect every source.</h1>
+        <p class="lede">
+          The application plans a bounded search, retrieves configured sources,
+          extracts evidence, and produces a traceable report.
+        </p>
+
+        <form id="research-form" class="question-form" novalidate>
+          <label for="question">Research question</label>
+          <textarea
+            id="question"
+            name="question"
+            rows="4"
+            minlength="3"
+            maxlength="1000"
+            placeholder="For example: Why does source diversity matter in evidence-backed research?"
+            required
+          ></textarea>
+          <div class="form-footer">
+            <span id="character-count" class="character-count">0 / 1000</span>
+            <button id="submit-button" type="submit">
+              <span>Start research</span>
+              <span class="button-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+          <p id="form-error" class="error-message" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section id="run-panel" class="run-panel" aria-live="polite" hidden>
+        <div class="run-heading">
+          <div>
+            <p class="eyebrow">Research run</p>
+            <h2 id="run-id">Preparing run</h2>
+          </div>
+          <span id="status-badge" class="status-badge">Pending</span>
+        </div>
+        <p id="run-stage" class="run-stage">Queued</p>
+        <div
+          class="progress-track"
+          role="progressbar"
+          aria-label="Research progress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <span id="progress-bar"></span>
+        </div>
+        <div id="run-error" class="state-card error-state" role="alert" hidden></div>
+      </section>
+
+      <section id="results" class="results" hidden>
+        <article class="report-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Research report</p>
+              <h2>Findings</h2>
+            </div>
+          </div>
+          <div id="report-content" class="report-content"></div>
+          <div id="empty-report" class="state-card" hidden>
+            The run completed, but no report was generated. Inspect the evidence and run errors below.
+          </div>
+        </article>
+
+        <div class="results-grid">
+          <section class="panel" aria-labelledby="sources-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Traceability</p>
+                <h2 id="sources-title">Sources and citations</h2>
+              </div>
+              <span id="source-count" class="count-badge">0</span>
+            </div>
+            <div id="sources-list" class="stack"></div>
+          </section>
+
+          <section class="panel" aria-labelledby="evidence-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Extracted passages</p>
+                <h2 id="evidence-title">Evidence</h2>
+              </div>
+              <span id="evidence-count" class="count-badge">0</span>
+            </div>
+            <div id="evidence-list" class="stack"></div>
+          </section>
+        </div>
+
+        <section id="uncertainty-panel" class="panel uncertainty-panel" hidden>
+          <p class="eyebrow">Uncertainty register</p>
+          <h2>Conflicts and unresolved questions</h2>
+          <div id="conflicts-list"></div>
+          <div id="unresolved-list"></div>
+        </section>
+      </section>
+
+      <section class="limitations" aria-labelledby="limitations-title">
+        <p class="eyebrow">What this demo proves</p>
+        <h2 id="limitations-title">A complete local workflow—not live-web factual accuracy</h2>
+        <p>
+          The demo uses frozen synthetic sources so every run is repeatable. Production search,
+          M6 report synthesis, citation validation, and cloud deployment must be configured before
+          presenting results as live research.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <span>Deep Search Agents · CMPE 255</span>
+      <a href="/api/health">API health</a>
+    </footer>
+  </body>
+</html>

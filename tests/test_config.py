@@ -16,6 +16,22 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(config.max_response_bytes, 1_000_000)
         self.assertFalse(config.to_safe_dict()["search_api_key_configured"])
 
+    def test_tavily_keyless_is_allowed_only_outside_production(self) -> None:
+        config = load_config({"APP_ENV": "test", "SEARCH_PROVIDER": "tavily"})
+        self.assertEqual(config.search_provider, "tavily")
+        self.assertFalse(config.search_api_key)
+
+        with self.assertRaises(ConfigurationError) as context:
+            load_config(
+                {
+                    "APP_ENV": "production",
+                    "SEARCH_PROVIDER": "tavily",
+                    "MODEL_PROVIDER": "gemini",
+                    "MODEL_API_KEY": "model-key",
+                }
+            )
+        self.assertEqual(context.exception.field_name, "SEARCH_API_KEY")
+
     def test_environment_values_are_loaded_and_validated(self) -> None:
         config = load_config(
             {

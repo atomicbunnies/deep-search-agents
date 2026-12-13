@@ -15,6 +15,12 @@ dev = ["pytest>=8.0"]
 
 [project.scripts]
 deep-search-agents = "deep_search_agents.ui.cli:main"
+deep-search-evaluate = "deep_search_agents.evaluation.cli:main"
+deep-search-web = "deep_search_agents.ui.web_cli:main"
+deep-search-tavily-smoke = "deep_search_agents.search.tavily_cli:main"
+
+[tool.setuptools.package-data]
+"deep_search_agents.ui" = ["static/*.html", "static/*.css", "static/*.js"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
