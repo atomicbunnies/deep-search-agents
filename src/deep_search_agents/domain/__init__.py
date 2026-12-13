@@ -26,6 +26,8 @@ from deep_search_agents.domain.models import (
     SearchQuery,
     SearchResult,
     SourceRecord,
+    VerificationReport,
+    VerificationResult,
 )
 
 __all__ = [
@@ -55,4 +57,6 @@ __all__ = [
     "SearchResult",
     "SourceRecord",
     "ValidationError",
+    "VerificationReport",
+    "VerificationResult",
 ]
