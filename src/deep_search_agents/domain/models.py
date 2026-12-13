@@ -30,6 +30,17 @@ def _string_mapping(value: Mapping[str, str], field_name: str) -> dict[str, str]
     return dict(value)
 
 
+def _number_mapping(value: Mapping[str, float], field_name: str) -> dict[str, float]:
+    if not isinstance(value, Mapping):
+        raise ValidationError(field_name, "must be a mapping of numbers")
+    normalized: dict[str, float] = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or isinstance(item, bool) or not isinstance(item, (int, float)):
+            raise ValidationError(field_name, "must be a mapping of numbers")
+        normalized[key] = float(item)
+    return normalized
+
+
 def _tuple_value(value: Any, field_name: str) -> tuple[Any, ...]:
     if isinstance(value, (str, bytes)):
         raise ValidationError(field_name, "must be a sequence, not a string")
@@ -255,6 +266,60 @@ class ResearchDecomposition(Serializable):
 
 
 @dataclass(frozen=True)
+class SourceRecord(Serializable):
+    """A source identity and retrieval snapshot retained by evidence models."""
+
+    source_id: str
+    url: str
+    title: str = ""
+    retrieved_at: str = "unknown"
+    metadata: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "source_id", _require_text(self.source_id, "source_id"))
+        object.__setattr__(self, "url", _validate_url(self.url))
+        object.__setattr__(self, "title", _optional_text(self.title, "title"))
+        object.__setattr__(self, "retrieved_at", _require_text(self.retrieved_at, "retrieved_at"))
+        object.__setattr__(self, "metadata", _string_mapping(self.metadata, "metadata"))
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "SourceRecord":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
+class Claim(Serializable):
+    """A claim with explicit links to the evidence used to assess it."""
+
+    claim_id: str
+    text: str
+    objective_id: str = ""
+    evidence_ids: tuple[str, ...] = ()
+    verification_state: str = "inconclusive"
+
+    VALID_STATES: ClassVar[frozenset[str]] = frozenset(
+        {"supported", "contradicted", "inconclusive", "unsupported"}
+    )
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "claim_id", _require_text(self.claim_id, "claim_id"))
+        object.__setattr__(self, "text", _require_text(self.text, "text"))
+        object.__setattr__(self, "objective_id", _optional_text(self.objective_id, "objective_id"))
+        object.__setattr__(self, "evidence_ids", _text_tuple(self.evidence_ids, "evidence_ids"))
+        object.__setattr__(
+            self,
+            "verification_state",
+            _require_text(self.verification_state, "verification_state"),
+        )
+        if self.verification_state not in self.VALID_STATES:
+            raise ValidationError("verification_state", "is not a supported claim state")
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Claim":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
 class RunAction(Serializable):
     """The inspectable final state of one bounded search-run action."""
 
@@ -380,12 +445,31 @@ class Evidence(Serializable):
     source_location: str = ""
     relevance_score: float = 0.0
     status: str = "candidate"
+    claim_id: str = ""
+    objective_id: str = ""
+    source_id: str = ""
+    retrieved_at: str = "unknown"
+    source_title: str = ""
+    source_metadata: Mapping[str, str] = field(default_factory=dict)
+    source_urls: tuple[str, ...] = ()
+    ranking_score: float = 0.0
+    ranking_signals: Mapping[str, float] = field(default_factory=dict)
+    ranking_explanation: str = ""
+    duplicate_group_id: str = ""
+
+    VALID_STATUSES: ClassVar[frozenset[str]] = frozenset(
+        {"candidate", "supporting", "contradicting", "inconclusive", "unsupported"}
+    )
 
     def __post_init__(self) -> None:
         for name in ("evidence_id", "claim", "passage"):
             object.__setattr__(self, name, _require_text(getattr(self, name), name))
         object.__setattr__(self, "source_url", _validate_url(self.source_url, "source_url"))
-        object.__setattr__(self, "source_location", _optional_text(self.source_location, "source_location"))
+        object.__setattr__(
+            self,
+            "source_location",
+            _require_text(self.source_location or "document", "source_location"),
+        )
         if (
             isinstance(self.relevance_score, bool)
             or not isinstance(self.relevance_score, (int, float))
@@ -393,10 +477,71 @@ class Evidence(Serializable):
         ):
             raise ValidationError("relevance_score", "must be between 0 and 1", value=self.relevance_score)
         object.__setattr__(self, "status", _require_text(self.status, "status"))
+        if self.status not in self.VALID_STATUSES:
+            raise ValidationError("status", "is not a supported evidence state")
+        object.__setattr__(self, "claim_id", _optional_text(self.claim_id, "claim_id"))
+        object.__setattr__(self, "objective_id", _optional_text(self.objective_id, "objective_id"))
+        source_id = _optional_text(self.source_id, "source_id") or self.source_url
+        object.__setattr__(self, "source_id", source_id)
+        object.__setattr__(self, "retrieved_at", _require_text(self.retrieved_at, "retrieved_at"))
+        object.__setattr__(self, "source_title", _optional_text(self.source_title, "source_title"))
+        object.__setattr__(
+            self,
+            "source_metadata",
+            _string_mapping(self.source_metadata, "source_metadata"),
+        )
+        source_urls = self.source_urls or (self.source_url,)
+        normalized_urls = tuple(_validate_url(url, "source_urls") for url in source_urls)
+        object.__setattr__(self, "source_urls", normalized_urls)
+        if (
+            isinstance(self.ranking_score, bool)
+            or not isinstance(self.ranking_score, (int, float))
+            or not 0.0 <= self.ranking_score <= 1.0
+        ):
+            raise ValidationError("ranking_score", "must be between 0 and 1", value=self.ranking_score)
+        object.__setattr__(self, "ranking_signals", _number_mapping(self.ranking_signals, "ranking_signals"))
+        object.__setattr__(
+            self,
+            "ranking_explanation",
+            _optional_text(self.ranking_explanation, "ranking_explanation"),
+        )
+        object.__setattr__(
+            self,
+            "duplicate_group_id",
+            _optional_text(self.duplicate_group_id, "duplicate_group_id"),
+        )
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Evidence":
         return cls(**dict(data))
+
+
+@dataclass(frozen=True)
+class EvidenceBundle(Serializable):
+    """Serializable source, claim, and evidence records for downstream consumers."""
+
+    sources: tuple[SourceRecord, ...] = ()
+    claims: tuple[Claim, ...] = ()
+    evidence: tuple[Evidence, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "sources", _tuple_value(self.sources, "sources"))
+        object.__setattr__(self, "claims", _tuple_value(self.claims, "claims"))
+        object.__setattr__(self, "evidence", _tuple_value(self.evidence, "evidence"))
+        if not all(isinstance(item, SourceRecord) for item in self.sources):
+            raise ValidationError("sources", "must contain SourceRecord values")
+        if not all(isinstance(item, Claim) for item in self.claims):
+            raise ValidationError("claims", "must contain Claim values")
+        if not all(isinstance(item, Evidence) for item in self.evidence):
+            raise ValidationError("evidence", "must contain Evidence values")
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "EvidenceBundle":
+        values = dict(data)
+        values["sources"] = tuple(SourceRecord.from_dict(item) for item in values.get("sources", ()))
+        values["claims"] = tuple(Claim.from_dict(item) for item in values.get("claims", ()))
+        values["evidence"] = tuple(Evidence.from_dict(item) for item in values.get("evidence", ()))
+        return cls(**values)
 
 
 @dataclass(frozen=True)
