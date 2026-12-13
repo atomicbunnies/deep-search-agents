@@ -162,6 +162,7 @@ class SearchResult(Serializable):
     snippet: str = ""
     query_id: str = "query-1"
     rank: int | None = None
+    metadata: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "url", _validate_url(self.url))
@@ -172,6 +173,7 @@ class SearchResult(Serializable):
             isinstance(self.rank, bool) or not isinstance(self.rank, int) or self.rank < 1
         ):
             raise ValidationError("rank", "must be a positive integer when provided", value=self.rank)
+        object.__setattr__(self, "metadata", _string_mapping(self.metadata, "metadata"))
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "SearchResult":

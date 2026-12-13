@@ -95,6 +95,12 @@ class DomainModelTests(unittest.TestCase):
         self.assertEqual(SearchPlan.from_dict(plan.to_dict()), plan)
         self.assertEqual(ResearchReport.from_dict(report.to_dict()), report)
         self.assertEqual(result.__class__.from_dict(result.to_dict()), result)
+        self.assertEqual(
+            SearchResult(
+                "https://example.com", "Example", metadata={"source": "fixture"}
+            ).metadata,
+            {"source": "fixture"},
+        )
         self.assertEqual(document.__class__.from_dict(document.to_dict()), document)
         self.assertEqual(evidence.__class__.from_dict(evidence.to_dict()), evidence)
         self.assertEqual(ResearchRun.from_dict(run.to_dict()), run)
