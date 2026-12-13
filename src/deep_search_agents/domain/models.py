@@ -320,6 +320,103 @@ class Claim(Serializable):
 
 
 @dataclass(frozen=True)
+class VerificationResult(Serializable):
+    """A transparent comparison of one claim with its available evidence."""
+
+    claim_id: str
+    claim: str
+    state: str
+    reason_code: str
+    supporting_evidence_ids: tuple[str, ...] = ()
+    contradicting_evidence_ids: tuple[str, ...] = ()
+    inconclusive_evidence_ids: tuple[str, ...] = ()
+    source_urls: tuple[str, ...] = ()
+    explanation: str = ""
+
+    VALID_STATES: ClassVar[frozenset[str]] = Claim.VALID_STATES
+    VALID_REASONS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "corroborated",
+            "contradicted",
+            "mixed_evidence",
+            "not_found",
+            "unsupported_claim",
+            "inconclusive_evidence",
+        }
+    )
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "claim_id", _require_text(self.claim_id, "claim_id"))
+        object.__setattr__(self, "claim", _require_text(self.claim, "claim"))
+        object.__setattr__(self, "state", _require_text(self.state, "state"))
+        object.__setattr__(self, "reason_code", _require_text(self.reason_code, "reason_code"))
+        if self.state not in self.VALID_STATES:
+            raise ValidationError("state", "is not a supported verification state")
+        if self.reason_code not in self.VALID_REASONS:
+            raise ValidationError("reason_code", "is not a supported verification reason")
+        for name in (
+            "supporting_evidence_ids",
+            "contradicting_evidence_ids",
+            "inconclusive_evidence_ids",
+        ):
+            object.__setattr__(self, name, _text_tuple(getattr(self, name), name))
+        object.__setattr__(
+            self,
+            "source_urls",
+            tuple(
+                _validate_url(url, "source_urls")
+                for url in _tuple_value(self.source_urls, "source_urls")
+            ),
+        )
+        object.__setattr__(self, "explanation", _require_text(self.explanation, "explanation"))
+
+    def to_report_context(self) -> dict[str, Any]:
+        """Return a stable mapping suitable for report-generation input."""
+
+        return self.to_dict()
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "VerificationResult":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
+class VerificationReport(Serializable):
+    """Deterministic claim verification results and their source inventory."""
+
+    results: tuple[VerificationResult, ...] = ()
+    source_urls: tuple[str, ...] = ()
+    summary: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "results", _tuple_value(self.results, "results"))
+        if not all(isinstance(item, VerificationResult) for item in self.results):
+            raise ValidationError("results", "must contain VerificationResult values")
+        object.__setattr__(
+            self,
+            "source_urls",
+            tuple(
+                _validate_url(url, "source_urls")
+                for url in _tuple_value(self.source_urls, "source_urls")
+            ),
+        )
+        object.__setattr__(self, "summary", _optional_text(self.summary, "summary"))
+
+    def to_report_context(self) -> dict[str, Any]:
+        """Return verification data without claiming independent fact checking."""
+
+        return self.to_dict()
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "VerificationReport":
+        values = dict(data)
+        values["results"] = tuple(
+            VerificationResult.from_dict(item) for item in values.get("results", ())
+        )
+        return cls(**values)
+
+
+@dataclass(frozen=True)
 class RunAction(Serializable):
     """The inspectable final state of one bounded search-run action."""
 
