@@ -23,9 +23,16 @@ class WebApplication:
         "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     }
 
-    def __init__(self, service: RunService, *, mode: str = "deterministic-local") -> None:
+    def __init__(
+        self,
+        service: RunService,
+        *,
+        mode: str = "deterministic-local",
+        report_generation: str = "evidence-preview",
+    ) -> None:
         self.service = service
         self.mode = mode
+        self.report_generation = report_generation
 
     def __call__(
         self, environ: dict[str, Any], start_response: StartResponse
@@ -41,7 +48,11 @@ class WebApplication:
                 return self._json(
                     start_response,
                     "200 OK",
-                    {"mode": self.mode, "ready": True},
+                    {
+                        "mode": self.mode,
+                        "ready": True,
+                        "report_generation": self.report_generation,
+                    },
                 )
             if method == "POST" and path == "/api/runs":
                 payload = self._read_json(environ)
@@ -120,8 +131,17 @@ class WebApplication:
         )
 
 
-def create_app(service: RunService, *, mode: str = "deterministic-local") -> WebApplication:
-    return WebApplication(service, mode=mode)
+def create_app(
+    service: RunService,
+    *,
+    mode: str = "deterministic-local",
+    report_generation: str = "evidence-preview",
+) -> WebApplication:
+    return WebApplication(
+        service,
+        mode=mode,
+        report_generation=report_generation,
+    )
 
 
 __all__ = ["WebApplication", "create_app"]

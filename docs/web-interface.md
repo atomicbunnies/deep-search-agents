@@ -49,7 +49,8 @@ Launch parameters:
 3. The default asynchronous service executes the workflow in a background thread.
 4. The browser polls `GET /api/runs/{run_id}` and displays its stage and progress.
 5. On completion, the UI renders report text, inline jumps to citations, external source links, source metadata, extracted passages, conflicts, and unresolved questions.
-6. Empty, partial, invalid, missing-run, and failed states remain visible with user-facing explanations.
+6. Report sections are rendered in bounded chunks. The ten highest-ranked evidence passages appear first; remaining passages are grouped into collapsed source accordions and added to the DOM in chunks only when opened.
+7. Empty, partial, invalid, missing-run, and failed states remain visible with user-facing explanations.
 
 The UI creates untrusted text with DOM `textContent`; report, source, and question data are not inserted as HTML.
 
@@ -77,7 +78,11 @@ Unknown IDs return `404`. Status values are `pending`, `running`, `completed`, a
 
 ### `GET /api/health`
 
-Reports whether the local process is ready and identifies deterministic-local mode. It is a process check, not proof that external providers are configured.
+Reports whether the local process is ready, identifies retrieval mode, and exposes
+`report_generation`. The current value is `evidence-preview`; M6 should change it
+to `model-synthesis` only after the production generator and citation validator
+are actually wired. It is a process check, not proof that external providers are
+configured.
 
 ## Architecture boundary
 
@@ -123,6 +128,7 @@ No M6-specific environment variable is required by M7 itself. If M6 uses a non-l
 
 - `DemoResearchWorkflow` retrieves three frozen synthetic pages for any valid question. It exercises planning, retrieval, evidence extraction, reporting, citations, and rendering, but does not research the live web.
 - `DemoReportGenerator` formats extracted passages and does not claim M6-quality synthesis or factual verification.
+- Live Tavily mode is explicitly labeled as an evidence preview until M6 is wired. Long preview reports and passages are initially bounded in the browser, and additional evidence is grouped by source and progressively rendered.
 - Runs live in process memory and disappear when the server restarts. This is appropriate for the deterministic demonstration, not durable multi-user deployment.
 - The standard-library WSGI server is a local development server. It is not hardened or scaled for public production traffic.
 - Unexpected exceptions are converted to safe errors; provider details and secrets are not returned to the browser.

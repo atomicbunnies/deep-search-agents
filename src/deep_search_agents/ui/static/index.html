@@ -75,10 +75,14 @@
           <div class="section-heading">
             <div>
               <p class="eyebrow">Research report</p>
-              <h2>Findings</h2>
+              <h2 id="report-title">Findings</h2>
             </div>
           </div>
+          <p id="report-render-summary" class="render-summary" hidden></p>
           <div id="report-content" class="report-content"></div>
+          <div id="report-controls" class="incremental-controls" hidden>
+            <button id="report-more-button" class="secondary-button" type="button"></button>
+          </div>
           <div id="empty-report" class="state-card" hidden>
             The run completed, but no report was generated. Inspect the evidence and run errors below.
           </div>
@@ -104,7 +108,12 @@
               </div>
               <span id="evidence-count" class="count-badge">0</span>
             </div>
+            <p id="evidence-summary" class="render-summary"></p>
             <div id="evidence-list" class="stack"></div>
+            <h3 id="additional-evidence-title" class="subsection-title" hidden>
+              Additional evidence by source
+            </h3>
+            <div id="evidence-groups" class="stack evidence-groups"></div>
           </section>
         </div>
 
@@ -119,7 +128,7 @@
       <section class="limitations" aria-labelledby="limitations-title">
         <p class="eyebrow">What this demo proves</p>
         <h2 id="limitations-title">A complete local workflow—not live-web factual accuracy</h2>
-        <p>
+        <p id="limitations-copy">
           The demo uses frozen synthetic sources so every run is repeatable. Production search,
           M6 report synthesis, citation validation, and cloud deployment must be configured before
           presenting results as live research.

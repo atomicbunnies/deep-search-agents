@@ -12,6 +12,15 @@ const progressBar = document.querySelector("#progress-bar");
 const runError = document.querySelector("#run-error");
 const results = document.querySelector("#results");
 const modeBadge = document.querySelector("#mode-badge");
+const reportTitle = document.querySelector("#report-title");
+const limitationsTitle = document.querySelector("#limitations-title");
+const limitationsCopy = document.querySelector("#limitations-copy");
+
+const REPORT_INITIAL_LIMIT = 8;
+const REPORT_CHUNK_SIZE = 8;
+const EVIDENCE_INITIAL_LIMIT = 10;
+const EVIDENCE_GROUP_CHUNK_SIZE = 20;
+const TEXT_PREVIEW_LIMIT = 900;
 
 loadMode();
 
@@ -19,9 +28,21 @@ async function loadMode() {
   try {
     const response = await fetch("/api/health");
     const payload = await response.json();
-    modeBadge.textContent = payload.mode === "tavily-live"
-      ? "Live Tavily search"
-      : "Deterministic local demo";
+    if (payload.mode === "tavily-live") {
+      const isPreview = payload.report_generation !== "model-synthesis";
+      modeBadge.textContent = isPreview
+        ? "Live Tavily search · evidence preview"
+        : "Live Tavily search · synthesized report";
+      reportTitle.textContent = isPreview ? "Evidence preview" : "Findings";
+      limitationsTitle.textContent = isPreview
+        ? "Live retrieval is active; model synthesis is pending"
+        : "Inspect sources, evidence, and uncertainty";
+      limitationsCopy.textContent = isPreview
+        ? "Tavily retrieves live sources, but the current pre-M6 report is a deterministic evidence preview rather than a Gemini-written answer. Sources are live; natural-language synthesis and citation validation still require the M6 integration."
+        : "The report is generated from retained evidence. Use the source, evidence, and uncertainty panels to inspect its provenance and limitations.";
+    } else {
+      modeBadge.textContent = "Deterministic local demo";
+    }
   } catch (_error) {
     modeBadge.textContent = "Research mode unavailable";
   }
@@ -105,23 +126,59 @@ function renderSnapshot(snapshot) {
 function renderResult(result) {
   results.hidden = false;
   const report = result.report;
-  const content = document.querySelector("#report-content");
-  const emptyReport = document.querySelector("#empty-report");
-  content.replaceChildren();
-  if (report && report.content.trim()) {
-    emptyReport.hidden = true;
-    for (const paragraph of report.content.split(/\n\s*\n/)) {
-      const node = document.createElement("p");
-      appendCitedText(node, paragraph);
-      content.append(node);
-    }
-  } else {
-    emptyReport.hidden = false;
-  }
-
+  renderReport(report);
   renderSources(report?.citations || []);
   renderEvidence(result.evidence || []);
   renderUncertainty(result.evidence || [], report?.unresolved_questions || []);
+}
+
+function renderReport(report) {
+  const content = document.querySelector("#report-content");
+  const emptyReport = document.querySelector("#empty-report");
+  const summary = document.querySelector("#report-render-summary");
+  const controls = document.querySelector("#report-controls");
+  const moreButton = document.querySelector("#report-more-button");
+  content.replaceChildren();
+  controls.hidden = true;
+  summary.hidden = true;
+
+  if (!report || !report.content.trim()) {
+    emptyReport.hidden = false;
+    return;
+  }
+
+  emptyReport.hidden = true;
+  const sections = report.content.split(/\n\s*\n/).filter((value) => value.trim());
+  let rendered = 0;
+
+  const renderNext = () => {
+    const limit = rendered === 0 ? REPORT_INITIAL_LIMIT : REPORT_CHUNK_SIZE;
+    for (const section of sections.slice(rendered, rendered + limit)) {
+      content.append(reportSection(section));
+    }
+    rendered = Math.min(sections.length, rendered + limit);
+    const remaining = sections.length - rendered;
+    summary.textContent = remaining
+      ? `Showing ${rendered} of ${sections.length} report sections.`
+      : `${sections.length} report section${sections.length === 1 ? "" : "s"}.`;
+    summary.hidden = sections.length <= REPORT_INITIAL_LIMIT;
+    controls.hidden = remaining === 0;
+    moreButton.textContent = remaining
+      ? `Show ${Math.min(REPORT_CHUNK_SIZE, remaining)} more section${Math.min(REPORT_CHUNK_SIZE, remaining) === 1 ? "" : "s"}`
+      : "";
+  };
+
+  moreButton.onclick = renderNext;
+  renderNext();
+}
+
+function reportSection(text) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "report-section";
+  const paragraph = document.createElement("p");
+  wrapper.append(paragraph);
+  appendExpandableText(paragraph, wrapper, text, true);
+  return wrapper;
 }
 
 function appendCitedText(container, text) {
@@ -170,34 +227,145 @@ function renderSources(citations) {
 
 function renderEvidence(evidence) {
   const list = document.querySelector("#evidence-list");
+  const groups = document.querySelector("#evidence-groups");
   const count = document.querySelector("#evidence-count");
+  const summary = document.querySelector("#evidence-summary");
+  const groupsTitle = document.querySelector("#additional-evidence-title");
   list.replaceChildren();
+  groups.replaceChildren();
   count.textContent = String(evidence.length);
   if (!evidence.length) {
+    summary.textContent = "";
+    groupsTitle.hidden = true;
     list.append(stateCard("No evidence passages were extracted."));
     return;
   }
-  for (const item of evidence) {
-    const card = document.createElement("article");
-    card.className = "evidence-card";
-    const topline = document.createElement("div");
-    topline.className = "evidence-topline";
-    const status = document.createElement("span");
-    status.className = `evidence-status ${item.status}`;
-    status.textContent = item.status;
-    const score = document.createElement("span");
-    score.className = "evidence-score";
-    score.textContent = `ranking ${Number(item.ranking_score || 0).toFixed(2)}`;
-    topline.append(status, score);
-    const passage = document.createElement("p");
-    passage.textContent = item.passage;
-    const metadata = document.createElement("div");
-    metadata.className = "metadata";
-    const publisher = item.source_metadata?.publisher;
-    metadata.textContent = [item.source_title, publisher, item.source_location].filter(Boolean).join(" · ");
-    card.append(topline, passage, metadata);
-    list.append(card);
+
+  const ranked = evidence
+    .map((item, index) => ({item, index}))
+    .sort((left, right) =>
+      Number(right.item.ranking_score || 0) - Number(left.item.ranking_score || 0)
+      || left.index - right.index
+    )
+    .map(({item}) => item);
+  const initial = ranked.slice(0, EVIDENCE_INITIAL_LIMIT);
+  const remaining = ranked.slice(EVIDENCE_INITIAL_LIMIT);
+  for (const item of initial) {
+    list.append(evidenceCard(item));
   }
+  summary.textContent = remaining.length
+    ? `Showing the ${initial.length} highest-ranked passages. Expand a source below to inspect ${remaining.length} additional passage${remaining.length === 1 ? "" : "s"}.`
+    : `Showing all ${initial.length} evidence passage${initial.length === 1 ? "" : "s"}.`;
+
+  const bySource = new Map();
+  for (const item of remaining) {
+    const sourceKey = item.source_id || item.source_url || item.source_title || "unknown-source";
+    if (!bySource.has(sourceKey)) {
+      bySource.set(sourceKey, []);
+    }
+    bySource.get(sourceKey).push(item);
+  }
+  groupsTitle.hidden = bySource.size === 0;
+  for (const items of bySource.values()) {
+    groups.append(evidenceGroup(items));
+  }
+}
+
+function evidenceCard(item) {
+  const card = document.createElement("article");
+  card.className = "evidence-card";
+  const topline = document.createElement("div");
+  topline.className = "evidence-topline";
+  const status = document.createElement("span");
+  status.className = `evidence-status ${item.status}`;
+  status.textContent = item.status;
+  const score = document.createElement("span");
+  score.className = "evidence-score";
+  score.textContent = `ranking ${Number(item.ranking_score || 0).toFixed(2)}`;
+  topline.append(status, score);
+  const passage = document.createElement("p");
+  const publisher = item.source_metadata?.publisher;
+  const metadata = document.createElement("div");
+  metadata.className = "metadata";
+  metadata.textContent = [item.source_title, publisher, item.source_location].filter(Boolean).join(" · ");
+  card.append(topline, passage, metadata);
+  appendExpandableText(passage, card, item.passage || "", false, metadata);
+  return card;
+}
+
+function evidenceGroup(items) {
+  const details = document.createElement("details");
+  details.className = "evidence-group";
+  const summary = document.createElement("summary");
+  const sourceName = items[0].source_title || items[0].source_url || "Untitled source";
+  const label = document.createElement("span");
+  label.textContent = sourceName;
+  const badge = document.createElement("span");
+  badge.className = "count-badge";
+  badge.textContent = String(items.length);
+  summary.append(label, badge);
+  const body = document.createElement("div");
+  body.className = "evidence-group-body stack";
+  details.append(summary, body);
+
+  let rendered = 0;
+  const renderNext = () => {
+    const next = items.slice(rendered, rendered + EVIDENCE_GROUP_CHUNK_SIZE);
+    for (const item of next) {
+      body.append(evidenceCard(item));
+    }
+    rendered += next.length;
+    const oldButton = body.querySelector(".group-more-button");
+    oldButton?.remove();
+    if (rendered < items.length) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary-button group-more-button";
+      const nextCount = Math.min(EVIDENCE_GROUP_CHUNK_SIZE, items.length - rendered);
+      button.textContent = `Show ${nextCount} more from this source`;
+      button.addEventListener("click", renderNext);
+      body.append(button);
+    }
+  };
+  details.addEventListener("toggle", () => {
+    if (details.open && rendered === 0) {
+      renderNext();
+    }
+  });
+  return details;
+}
+
+function appendExpandableText(container, owner, text, cited, insertBefore = null) {
+  const normalized = String(text);
+  const needsExpansion = normalized.length > TEXT_PREVIEW_LIMIT;
+  const render = (expanded) => {
+    container.replaceChildren();
+    const value = needsExpansion && !expanded
+      ? `${normalized.slice(0, TEXT_PREVIEW_LIMIT).trimEnd()}…`
+      : normalized;
+    if (cited) {
+      appendCitedText(container, value);
+    } else {
+      container.textContent = value;
+    }
+  };
+  render(false);
+  if (!needsExpansion) {
+    return;
+  }
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "text-toggle";
+  button.textContent = "Show full passage";
+  button.setAttribute("aria-expanded", "false");
+  let expanded = false;
+  button.addEventListener("click", () => {
+    expanded = !expanded;
+    render(expanded);
+    button.textContent = expanded ? "Collapse passage" : "Show full passage";
+    button.setAttribute("aria-expanded", String(expanded));
+  });
+  owner.insertBefore(button, insertBefore);
 }
 
 function renderUncertainty(evidence, unresolved) {

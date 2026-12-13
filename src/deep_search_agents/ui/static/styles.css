@@ -191,7 +191,22 @@ button:disabled { cursor: wait; opacity: .62; }
 .report-card { border-top: 4px solid var(--green); }
 .report-content { max-width: 820px; font-family: Georgia, "Times New Roman", serif; font-size: 18px; }
 .report-content p { margin-bottom: 18px; }
+.report-section { margin-bottom: 18px; }
+.report-section p { margin-bottom: 8px; }
 .citation-jump { margin-left: 3px; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 13px; font-weight: 800; }
+.render-summary { margin: 6px 0 16px; color: var(--muted); font-size: 13px; }
+.incremental-controls { display: flex; margin-top: 18px; }
+
+.secondary-button,
+.text-toggle {
+  border: 1px solid rgb(23 107 77 / 30%);
+  background: transparent;
+  color: var(--green-dark);
+}
+
+.secondary-button:hover,
+.text-toggle:hover { background: var(--mint); }
+.text-toggle { margin: 2px 0 10px; padding: 6px 10px; font-size: 12px; }
 
 .results-grid { display: grid; grid-template-columns: 1fr 1.18fr; gap: 24px; }
 .count-badge { min-width: 30px; justify-content: center; padding: 5px 9px; background: var(--mint); color: var(--green-dark); }
@@ -215,6 +230,40 @@ button:disabled { cursor: wait; opacity: .62; }
 .evidence-status.contradicting { background: var(--red-soft); color: var(--red); }
 .evidence-score { color: var(--muted); font-size: 12px; }
 .metadata { margin-top: 10px; color: var(--muted); font-size: 12px; }
+.subsection-title { margin: 24px 0 0; font-size: 16px; }
+.evidence-groups { margin-top: 12px; }
+.evidence-group {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+
+.evidence-group > summary {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-weight: 750;
+  list-style: none;
+  padding: 14px 16px;
+}
+
+.evidence-group > summary::-webkit-details-marker { display: none; }
+.evidence-group > summary::before {
+  content: "›";
+  color: var(--green);
+  font-size: 22px;
+  line-height: 1;
+  transition: transform .15s ease;
+}
+
+.evidence-group[open] > summary::before { transform: rotate(90deg); }
+.evidence-group > summary > span:first-of-type { flex: 1; }
+.evidence-group > summary:hover { background: rgb(220 239 229 / 35%); }
+.evidence-group-body { margin: 0; padding: 0 14px 14px; }
+.group-more-button { justify-content: center; width: 100%; }
 
 .uncertainty-panel { border-left: 4px solid var(--amber); }
 .uncertainty-panel ul { margin-bottom: 0; }

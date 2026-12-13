@@ -43,6 +43,13 @@ Required M6 public behavior
 5. Preserve multiple citations for one claim, conflicting evidence, limitations, unresolved questions, insufficient-evidence output, and deterministic serialization.
 6. Never fabricate claims, sources, citations, or verification states.
 
+Live-scale evidence requirement
+1. A real Tavily run produced four sources and 2,910 candidate passages because retained evidence can include long article text, navigation, tables of contents, and references. Do not concatenate the full inventory or send it all to Gemini.
+2. Add a deterministic bounded selection stage before model generation. Retain the complete evidence inventory in `ResearchRun`, but select a source-diverse model context of roughly 20-40 passages, no more than roughly 5-8 per source, and enforce an explicit character or token budget.
+3. Filter obvious boilerplate and low-relevance passages while retaining contradicting evidence and deterministic tie ordering.
+4. Generate a concise natural-language answer, normally about 500-900 words, with limitations and inline citations drawn only from the supplied inventory. Never present concatenated passages as synthesis.
+5. Add tests proving large inventories are bounded for the model without losing the full traceability record, boilerplate does not dominate selection, contradictions survive, and insufficient evidence produces an explicit safe result.
+
 Web/M7 wiring
 1. Use `FullResearchWorkflow` from `src/deep_search_agents/ui/workflow.py` as the composition boundary:
    - planner
@@ -54,14 +61,15 @@ Web/M7 wiring
 2. Add a production workflow/bootstrap factory rather than importing providers inside `web.py` or `service.py`.
 3. Keep `DemoResearchWorkflow` as the no-key deterministic fallback. The production path should replace `DemoReportGenerator`, not delete the demo.
 4. Make the mode explicit through a CLI argument or validated configuration (for example `--mode demo|production`). Do not silently claim live mode while using fixtures.
-5. The existing UI must continue to render:
+5. The M7 health response currently reports `report_generation=evidence-preview`. Change it to `model-synthesis` only when the real M6 generator and validator are active.
+6. The existing UI must continue to render:
    - report content;
    - inline citation IDs that resolve to `report.citations`;
    - clickable source URLs and source metadata;
    - evidence statuses;
    - contradicting evidence and unresolved questions;
    - loading, partial, empty, validation-error, and failure states.
-6. Broken M6 validation must result in a visible failed run with a safe structured error, not a completed report.
+7. Broken M6 validation must result in a visible failed run with a safe structured error, not a completed report.
 
 M8 wiring
 1. Inject the exact same M6 generator, citation builder, and validator into `OneShotBaseline`.

@@ -40,8 +40,10 @@ def test_home_page_exposes_question_report_and_failure_states():
     assert 'id="research-form"' in html
     assert 'id="run-panel"' in html
     assert 'id="report-content"' in html
+    assert 'id="report-more-button"' in html
     assert 'id="sources-list"' in html
     assert 'id="evidence-list"' in html
+    assert 'id="evidence-groups"' in html
     assert 'id="uncertainty-panel"' in html
     assert "configured sources" in html
 
@@ -129,5 +131,28 @@ def test_static_assets_and_health_endpoint_are_available():
 
     assert script["status"] == styles["status"] == health["status"] == "200 OK"
     assert b"pollRun" in script["body"]
+    assert b"EVIDENCE_INITIAL_LIMIT = 10" in script["body"]
+    assert b"evidenceGroup" in script["body"]
     assert b".report-card" in styles["body"]
-    assert json.loads(health["body"]) == {"mode": "deterministic-local", "ready": True}
+    assert b".evidence-group" in styles["body"]
+    assert json.loads(health["body"]) == {
+        "mode": "deterministic-local",
+        "ready": True,
+        "report_generation": "evidence-preview",
+    }
+
+
+def test_live_health_exposes_retrieval_and_report_generation_modes():
+    app = create_app(
+        RunService(DemoResearchWorkflow(), synchronous=True),
+        mode="tavily-live",
+        report_generation="evidence-preview",
+    )
+
+    health = request(app, path="/api/health")
+
+    assert json.loads(health["body"]) == {
+        "mode": "tavily-live",
+        "ready": True,
+        "report_generation": "evidence-preview",
+    }

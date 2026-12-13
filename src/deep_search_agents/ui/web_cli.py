@@ -49,12 +49,17 @@ def main() -> None:
         workflow = DemoResearchWorkflow()
         health_mode = "deterministic-local"
     service = RunService(workflow, synchronous=args.sync)
-    app = create_app(service, mode=health_mode)
+    app = create_app(
+        service,
+        mode=health_mode,
+        report_generation="evidence-preview",
+    )
     with make_server(args.host, args.port, app) as server:
         print(f"Deep Search Agents web demo: http://{args.host}:{args.port}")
         if args.mode == "live":
             key_mode = "configured API key" if load_config().search_api_key else "keyless access"
             print(f"Mode: live Tavily search ({key_mode})")
+            print("Report generation: deterministic evidence preview; M6 synthesis pending")
         else:
             print("Mode: deterministic local fixtures; no API keys or network calls")
         try:
