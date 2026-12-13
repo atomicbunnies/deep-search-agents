@@ -49,3 +49,6 @@ tests/          smoke tests
 
 Phase 0 deliberately does not implement web search, LLM calls, report
 generation, or evaluation logic.
+
+See [Configuration](docs/configuration.md) for supported environment variables,
+safe local defaults, and secret-handling guidance.
