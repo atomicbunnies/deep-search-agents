@@ -12,8 +12,10 @@ from deep_search_agents.domain.contracts import (
 from deep_search_agents.domain.errors import DeepSearchError, ErrorCode, ProviderError, ValidationError
 from deep_search_agents.domain.models import (
     Citation,
+    Claim,
     Document,
     Evidence,
+    EvidenceBundle,
     ResearchDecomposition,
     ResearchQuestion,
     ResearchReport,
@@ -23,14 +25,17 @@ from deep_search_agents.domain.models import (
     SearchPlan,
     SearchQuery,
     SearchResult,
+    SourceRecord,
 )
 
 __all__ = [
     "Citation",
+    "Claim",
     "DeepSearchError",
     "Document",
     "ErrorCode",
     "Evidence",
+    "EvidenceBundle",
     "EvidenceAnalyzer",
     "Evaluator",
     "PageFetcher",
@@ -48,5 +53,6 @@ __all__ = [
     "SearchProvider",
     "SearchQuery",
     "SearchResult",
+    "SourceRecord",
     "ValidationError",
 ]
