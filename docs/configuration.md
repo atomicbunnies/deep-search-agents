@@ -9,6 +9,18 @@ commit `.env` or real credentials. The application process must receive the
 values through its environment; use the shell, process manager, or development
 tooling to export them.
 
+For the repository-root `.env` file on macOS/Linux, export it into the current
+shell before launching the application:
+
+```bash
+set -a
+source .env
+set +a
+```
+
+The project does not automatically parse `.env`. The file is ignored by Git;
+keep its permissions restricted and never place real secrets in `.env.example`.
+
 ## Supported variables
 
 | Variable | Default | Description |
@@ -25,8 +37,19 @@ tooling to export them.
 | `MAX_RESPONSE_BYTES` | `1000000` | Positive response-size limit |
 | `STORAGE_PATH` | `.deep_search_runs` | Local run-storage path for future components |
 
-Non-local providers require the matching API key. Production configuration
-also requires non-local search and model providers, each with its matching key.
+For Gemini model inference, use `MODEL_PROVIDER=gemini`, a currently supported
+Gemini model identifier in `MODEL_NAME`, and set both `GEMINI_API_KEY` (Google
+SDK convention) and `MODEL_API_KEY` (this application's provider-neutral
+configuration) to the local secret. This configures model inference only.
+Google Search grounding must not be represented as enabled by an ordinary
+Gemini model call. This repository uses Tavily as the independent live search
+provider. In development, `SEARCH_PROVIDER=tavily` may use Tavily's rate-limited
+keyless access; set `SEARCH_API_KEY` for the account allowance and always for
+production.
+
+Non-local providers require the matching API key, except Tavily's explicitly
+supported keyless development mode. Production configuration requires non-local
+search and model providers, each with its matching key.
 Invalid values produce a `ConfigurationError` naming the relevant variable;
 secret values are never included in that error.
 

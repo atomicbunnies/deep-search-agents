@@ -33,6 +33,42 @@ python -m unittest discover -s tests
 python -m pytest
 ```
 
+Run the deterministic baseline-versus-agent evaluation with:
+
+```bash
+deep-search-evaluate --output-dir evaluation_results
+```
+
+The runner emits machine-readable results, a comparison CSV, an analysis
+summary, and an SVG metric chart. See [M8 evaluation protocol](docs/evaluation.md)
+for metric definitions, data provenance, holdout policy, ablation and
+sensitivity configurations, limitations, and the M6 integration boundary.
+
+Launch the deterministic local website with:
+
+```bash
+deep-search-web
+```
+
+Then open `http://127.0.0.1:8000`. The local demo accepts a question, exposes
+observable run progress, and renders a cited report with source and evidence
+views without network access or API keys. See the [M7 web interface](docs/web-interface.md)
+for the API contract, architecture, configuration, limitations, and exact M6
+integration steps.
+
+To use live Tavily retrieval, export the repository-root `.env` and select
+live mode:
+
+```bash
+set -a
+source .env
+set +a
+deep-search-web --mode live
+```
+
+Development mode supports Tavily's rate-limited keyless access. Add a Tavily
+key as `SEARCH_API_KEY` for the free monthly allowance or before production.
+
 Run the test commands from the repository root after activating the virtual
 environment and completing the editable installation above. The installation
 makes the `src/` package importable without setting `PYTHONPATH` manually.
@@ -44,15 +80,17 @@ src/deep_search_agents/
   search/       search planning, retrieval, collection, and iterative search
   evidence/     evidence extraction, ranking, gap analysis, and verification
   reporting/    deterministic citation-backed report generation and validation
-  evaluation/   future baseline comparison and evaluation
-  ui/           local command-line entry point
+  evaluation/   baseline comparison, metrics, and evaluation artifacts
+  ui/           command-line and local web application entry points
 tests/          smoke tests
 ```
 
-The deterministic implementation does not claim semantic LLM reasoning,
-independent source authority, or factual verification beyond the explicit
-evidence states. Live web-provider integrations and the final web interface
-remain later-phase work.
+The project remains dependency-light and supports deterministic offline
+evaluation, evidence analysis, and citation-backed report generation. The
+deterministic implementation does not claim semantic LLM reasoning,
+independent source authority, or factual verification beyond explicit evidence
+states. Live Tavily retrieval is an explicit optional mode; the final
+production report composition remains subject to the M6 integration checks.
 
 See [Configuration](docs/configuration.md) for supported environment variables,
 safe local defaults, and secret-handling guidance.

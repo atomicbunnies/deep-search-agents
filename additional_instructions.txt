@@ -1,0 +1,64 @@
+Additional requirement discovered during live Tavily testing
+
+A live run returned 4 sources but 2,910 evidence candidates. The current
+DemoReportGenerator concatenated every passage, including webpage navigation,
+tables of contents, references, and other boilerplate. This is temporary
+behavior and must not remain in the M6 production path.
+
+Required implementation
+
+1. Replace DemoReportGenerator in TavilyResearchWorkflow with the real M6
+   report generator and citation validator.
+
+2. Add a deterministic bounded-evidence selection stage before Gemini:
+   - retain the complete evidence inventory in ResearchRun for traceability;
+   - pass only selected evidence to the model;
+   - prioritize ranking score and question relevance;
+   - preserve source diversity;
+   - use approximately 20–40 passages total;
+   - use no more than approximately 5–8 passages from one source;
+   - enforce an explicit character or token budget;
+   - remove obvious navigation, table-of-contents, reference-list, and
+     boilerplate passages;
+   - keep contradicting evidence when present;
+   - preserve deterministic ordering for equal scores.
+
+3. Generate a concise natural-language research answer:
+   - directly answer the submitted question;
+   - target approximately 500–900 words unless the evidence is insufficient;
+   - organize it into readable paragraphs or short sections;
+   - include limitations, disagreements, and unresolved questions;
+   - cite factual claims inline using only supplied citation IDs;
+   - do not paste or concatenate the selected evidence passages.
+
+4. Validate the generated report:
+   - every inline citation must exist in report.citations;
+   - every citation must resolve to retained evidence and source provenance;
+   - reject invented citations or sources;
+   - reject malformed or untraceable reports with a safe structured error;
+   - produce an explicit insufficient-evidence response when appropriate.
+
+5. Preserve M7 compatibility:
+   - report.content is the concise synthesized answer;
+   - report.citations contains the compact source bibliography;
+   - ResearchRun.evidence retains the full evidence inventory;
+   - do not require the browser to receive model-internal prompts or secrets.
+
+6. Preserve M8 comparability:
+   - inject the exact same evidence selector, Gemini report generator, citation
+     builder, and validator into the baseline and iterative workflows;
+   - do not let one side use fixture generation while the other uses Gemini;
+   - rerun evaluation only after both workflows use identical M6 components.
+
+Required tests
+
+- A large evidence inventory is reduced to a bounded, source-diverse model input.
+- The original complete evidence inventory remains available for traceability.
+- Boilerplate does not dominate selected evidence.
+- Contradicting evidence is not silently removed.
+- Generated reports contain concise prose rather than concatenated passages.
+- Every inline citation resolves to the report bibliography and retained source.
+- Invented or missing citation IDs fail validation.
+- Empty or insufficient evidence produces a safe, explicit response.
+- Baseline and iterative M8 workflows use the same M6 components.
+- Tests use a mocked Gemini client and require no network or API key.

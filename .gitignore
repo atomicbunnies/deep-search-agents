@@ -214,6 +214,9 @@ tempCodeRunnerFile.py
 # PyPI configuration file
 .pypirc
 
+# Generated evaluation artifacts (keep the versioned input dataset tracked)
+evaluation_results/
+
 # Marimo
 marimo/_static/
 marimo/_lsp/

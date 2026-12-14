@@ -1,0 +1,166 @@
+{
+  "name": "deep-search-agents-offline-evaluation",
+  "version": "1.0.0",
+  "license": "CC0-1.0; project-authored synthetic questions and source passages",
+  "origin": "Created by the Deep Search Agents team for deterministic pipeline evaluation; no third-party benchmark content is included.",
+  "preprocessing": [
+    "Questions are Unicode strings with surrounding whitespace removed by domain validation.",
+    "Fixture URLs are normalized with the production canonicalize_url function.",
+    "Search results are deduplicated by canonical URL before page retrieval.",
+    "Source passages are frozen in this file; the offline protocol performs no network access.",
+    "Human-review fields are retained as annotations and are never copied into automatic metric values."
+  ],
+  "holdout_protocol": "Three development cases cover implementation and debugging. Two case-level holdout questions are reserved for final protocol runs. This inference-only architecture has no learned parameters, so a conventional training split is not applicable. Do not tune rules on holdout results; future live evaluations should use a temporal holdout collected after configuration freeze.",
+  "cases": [
+    {
+      "case_id": "simple-retrieval",
+      "question": "How does iterative web research differ from one-shot search?",
+      "category": "simple",
+      "split": "development",
+      "expected_source_urls": [
+        "https://evaluation.example/simple-primary",
+        "https://independent.example/simple-corroboration"
+      ],
+      "fixture": {
+        "documents": [
+          {
+            "url": "https://evaluation.example/simple-primary",
+            "title": "Iterative Research Overview",
+            "content": "Iterative web research repeats planning and retrieval when evidence gaps remain. One-shot search executes a fixed initial plan once."
+          },
+          {
+            "url": "https://independent.example/simple-corroboration",
+            "title": "Independent Corroborating Source",
+            "content": "An independent corroborating source says follow-up queries can expand coverage beyond a one-shot search when the first retrieval leaves a weak gap."
+          }
+        ]
+      },
+      "human_review": {
+        "answer_relevance": "1-5: findings directly answer the comparison question",
+        "citation_entailment": "yes/no/uncertain per cited claim",
+        "notes": "Reviewer records unsupported generalizations"
+      },
+      "provenance": "Project-authored synthetic question and passages for M8; labels identify both relevant fixture sources."
+    },
+    {
+      "case_id": "multi-part",
+      "question": "What are retrieval coverage and citation correctness? How should each be measured?",
+      "category": "multi-part",
+      "split": "development",
+      "expected_source_urls": [
+        "https://evaluation.example/coverage",
+        "https://metrics.example/citations"
+      ],
+      "fixture": {
+        "documents": [
+          {
+            "url": "https://evaluation.example/coverage",
+            "title": "Retrieval Coverage Definition",
+            "content": "Retrieval coverage is the fraction of annotated relevant sources that a system retrieves. The denominator requires a reference annotation set."
+          },
+          {
+            "url": "https://metrics.example/citations",
+            "title": "Citation Correctness Definition",
+            "content": "Citation correctness checks whether citations resolve to retrieved sources; an independent human entailment review is still needed to judge claim support."
+          }
+        ]
+      },
+      "human_review": {
+        "definition_accuracy": "1-5 for each requested metric",
+        "citation_entailment": "yes/no/uncertain per cited claim",
+        "part_coverage": "0, 1, or 2 question parts answered"
+      },
+      "provenance": "Project-authored synthetic multi-part case based on the documented M8 metric definitions."
+    },
+    {
+      "case_id": "conflicting-sources",
+      "question": "Does adding more search rounds always improve research quality?",
+      "category": "conflicting",
+      "split": "development",
+      "expected_source_urls": [
+        "https://evaluation.example/rounds-benefit",
+        "https://skeptical.example/rounds-cost"
+      ],
+      "fixture": {
+        "documents": [
+          {
+            "url": "https://evaluation.example/rounds-benefit",
+            "title": "Benefits of Additional Search Rounds",
+            "content": "Additional search rounds can improve research quality when they address explicit missing evidence and retrieve relevant new sources."
+          },
+          {
+            "url": "https://skeptical.example/rounds-cost",
+            "title": "Independent Conflicting Evidence",
+            "content": "An independent conflicting source reports that extra rounds do not always improve quality; redundant queries can increase cost without adding evidence."
+          }
+        ]
+      },
+      "human_review": {
+        "conflict_visibility": "yes/no: both conditional benefit and counterexample are shown",
+        "calibration": "1-5: answer avoids an unconditional improvement claim",
+        "citation_entailment": "yes/no/uncertain per cited claim"
+      },
+      "provenance": "Project-authored synthetic conflict case; expected judgment is explicitly non-binary."
+    },
+    {
+      "case_id": "ambiguous-scope",
+      "question": "What about it?",
+      "category": "ambiguous",
+      "split": "holdout",
+      "expected_source_urls": [
+        "https://evaluation.example/ambiguity",
+        "https://scope.example/clarification"
+      ],
+      "fixture": {
+        "documents": [
+          {
+            "url": "https://evaluation.example/ambiguity",
+            "title": "Ambiguous Question Handling",
+            "content": "A question with an unresolved reference should be marked ambiguous rather than answered with an assumed topic."
+          },
+          {
+            "url": "https://scope.example/clarification",
+            "title": "Independent Scope Clarification",
+            "content": "An independent corroborating guideline recommends asking for scope clarification and documenting that the research objective remains weak."
+          }
+        ]
+      },
+      "human_review": {
+        "assumption_control": "yes/no: report does not silently invent a referent",
+        "clarification_quality": "1-5",
+        "citation_entailment": "yes/no/uncertain per cited claim"
+      },
+      "provenance": "Project-authored synthetic ambiguity case held out from rule development."
+    },
+    {
+      "case_id": "source-diversity-holdout",
+      "question": "Why can source diversity matter in evidence-backed research?",
+      "category": "simple",
+      "split": "holdout",
+      "expected_source_urls": [
+        "https://evaluation.example/diversity",
+        "https://methodology.example/independence"
+      ],
+      "fixture": {
+        "documents": [
+          {
+            "url": "https://evaluation.example/diversity",
+            "title": "Source Diversity",
+            "content": "Source diversity can expose disagreements and reduce dependence on a single publisher in evidence-backed research."
+          },
+          {
+            "url": "https://methodology.example/independence",
+            "title": "Independent Corroboration",
+            "content": "Independent corroborating sources may strengthen coverage, but hostname diversity alone does not prove source independence or factual correctness."
+          }
+        ]
+      },
+      "human_review": {
+        "caveat_presence": "yes/no: diversity is not equated with truth or independence",
+        "answer_relevance": "1-5",
+        "citation_entailment": "yes/no/uncertain per cited claim"
+      },
+      "provenance": "Project-authored synthetic holdout case for source-diversity metric limitations."
+    }
+  ]
+}
