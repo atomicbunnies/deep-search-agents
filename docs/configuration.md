@@ -41,7 +41,8 @@ deep-search-web --mode live
 | `MODEL_NAME` | `local` | Model identifier passed to the configured report provider |
 | `SEARCH_API_KEY` | unset | Secret for a non-local search provider |
 | `MODEL_API_KEY` | unset | Secret for a non-local model provider |
-| `REQUEST_TIMEOUT_SECONDS` | `10` | Positive request timeout |
+| `REQUEST_TIMEOUT_SECONDS` | `10` | Positive Tavily and page-retrieval request timeout |
+| `MODEL_TIMEOUT_SECONDS` | `120` | Positive model report-generation request timeout |
 | `MAX_REQUESTS` | `20` | Positive per-run request limit |
 | `MAX_RESULTS_PER_QUERY` | `10` | Positive result limit per query |
 | `MAX_RESPONSE_BYTES` | `1000000` | Positive response-size limit |
@@ -72,4 +73,6 @@ Before a provider starts a request, call `AppConfig.new_request_budget()` and
 then `RequestBudget.begin_request()`. The budget enforces the maximum request
 count and reports the remaining timeout for the provider's request. It checks
 the elapsed timeout between requests, and provider clients receive the
-remaining timeout.
+remaining timeout. The Gemini adapter uses `MODEL_TIMEOUT_SECONDS` for its
+bounded model request and disables SDK retries beyond the single configured
+attempt; `REQUEST_TIMEOUT_SECONDS` remains the search and page-fetch timeout.

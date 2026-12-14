@@ -88,7 +88,7 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
         model_name: str,
         api_key: str | None = None,
         client: Any | None = None,
-        timeout_seconds: float = 10.0,
+        timeout_seconds: float = 120.0,
     ) -> None:
         super().__init__()
         if not isinstance(model_name, str) or not model_name.strip():
@@ -99,8 +99,8 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
             or timeout_seconds <= 0
         ):
             raise ConfigurationError(
-                "REQUEST_TIMEOUT_SECONDS must be positive",
-                field_name="REQUEST_TIMEOUT_SECONDS",
+                "MODEL_TIMEOUT_SECONDS must be positive",
+                field_name="MODEL_TIMEOUT_SECONDS",
             )
         self.model_name = model_name.strip()
         self.timeout_seconds = float(timeout_seconds)

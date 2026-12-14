@@ -11,6 +11,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(config.search_provider, "local")
         self.assertEqual(config.model_provider, "local")
         self.assertEqual(config.request_timeout_seconds, 10.0)
+        self.assertEqual(config.model_timeout_seconds, 120.0)
         self.assertEqual(config.max_requests, 20)
         self.assertEqual(config.max_results_per_query, 10)
         self.assertEqual(config.max_response_bytes, 1_000_000)
@@ -42,6 +43,7 @@ class ConfigurationTests(unittest.TestCase):
                 "SEARCH_API_KEY": "search-secret",
                 "MODEL_API_KEY": "model-secret",
                 "REQUEST_TIMEOUT_SECONDS": "12.5",
+                "MODEL_TIMEOUT_SECONDS": "120",
                 "MAX_REQUESTS": "30",
                 "MAX_RESULTS_PER_QUERY": "8",
                 "MAX_RESPONSE_BYTES": "2048",
@@ -51,6 +53,7 @@ class ConfigurationTests(unittest.TestCase):
 
         self.assertEqual(config.model_name, "research-model")
         self.assertEqual(config.request_timeout_seconds, 12.5)
+        self.assertEqual(config.model_timeout_seconds, 120.0)
         self.assertEqual(config.max_requests, 30)
         self.assertEqual(config.max_results_per_query, 8)
         self.assertEqual(config.max_response_bytes, 2048)
@@ -75,6 +78,7 @@ class ConfigurationTests(unittest.TestCase):
             ({"MAX_REQUESTS": "many"}, "MAX_REQUESTS"),
             ({"REQUEST_TIMEOUT_SECONDS": "0"}, "REQUEST_TIMEOUT_SECONDS"),
             ({"REQUEST_TIMEOUT_SECONDS": "nan"}, "REQUEST_TIMEOUT_SECONDS"),
+            ({"MODEL_TIMEOUT_SECONDS": "0"}, "MODEL_TIMEOUT_SECONDS"),
             ({"MAX_RESULTS_PER_QUERY": "-1"}, "MAX_RESULTS_PER_QUERY"),
             ({"APP_ENV": "staging"}, "APP_ENV"),
             ({"SEARCH_PROVIDER": "remote"}, "SEARCH_API_KEY"),
@@ -155,6 +159,9 @@ class AppConfigConstructionTests(unittest.TestCase):
 
         with self.assertRaises(ConfigurationError):
             AppConfig(request_timeout_seconds="10")
+
+        with self.assertRaises(ConfigurationError):
+            AppConfig(model_timeout_seconds=0)
 
         config = AppConfig(max_requests=2, request_timeout_seconds=5.0)
         self.assertIsInstance(config.new_request_budget(), RequestBudget)

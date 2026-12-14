@@ -141,6 +141,7 @@ class AppConfig:
     model_provider: str = "local"
     model_name: str = "local"
     request_timeout_seconds: float = 10.0
+    model_timeout_seconds: float = 120.0
     max_requests: int = 20
     max_results_per_query: int = 10
     max_response_bytes: int = 1_000_000
@@ -179,6 +180,16 @@ class AppConfig:
             raise ConfigurationError(
                 "REQUEST_TIMEOUT_SECONDS must be positive",
                 field_name="REQUEST_TIMEOUT_SECONDS",
+            )
+        if (
+            isinstance(self.model_timeout_seconds, bool)
+            or not isinstance(self.model_timeout_seconds, (int, float))
+            or not math.isfinite(self.model_timeout_seconds)
+            or self.model_timeout_seconds <= 0
+        ):
+            raise ConfigurationError(
+                "MODEL_TIMEOUT_SECONDS must be positive",
+                field_name="MODEL_TIMEOUT_SECONDS",
             )
         for name, value in (
             ("MAX_REQUESTS", self.max_requests),
@@ -245,6 +256,7 @@ class AppConfig:
             model_provider=_text(values, "MODEL_PROVIDER", cls.LOCAL_PROVIDER),
             model_name=_text(values, "MODEL_NAME", cls.LOCAL_PROVIDER),
             request_timeout_seconds=_seconds(values, "REQUEST_TIMEOUT_SECONDS", 10.0),
+            model_timeout_seconds=_seconds(values, "MODEL_TIMEOUT_SECONDS", 120.0),
             max_requests=_integer(values, "MAX_REQUESTS", 20),
             max_results_per_query=_integer(values, "MAX_RESULTS_PER_QUERY", 10),
             max_response_bytes=_integer(values, "MAX_RESPONSE_BYTES", 1_000_000),
@@ -262,6 +274,7 @@ class AppConfig:
             "model_provider": self.model_provider,
             "model_name": self.model_name,
             "request_timeout_seconds": self.request_timeout_seconds,
+            "model_timeout_seconds": self.model_timeout_seconds,
             "max_requests": self.max_requests,
             "max_results_per_query": self.max_results_per_query,
             "max_response_bytes": self.max_response_bytes,

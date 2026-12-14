@@ -116,7 +116,8 @@ Important variables:
 | `MODEL_PROVIDER` | `local` | `local` deterministic reports or `gemini` synthesis. |
 | `MODEL_NAME` | `local` | Provider model identifier; `gemini-3.8-flash` is the documented example. |
 | `GEMINI_API_KEY` / `MODEL_API_KEY` | unset | Gemini credential; either name is accepted for model configuration. |
-| `REQUEST_TIMEOUT_SECONDS` | `10` | Provider request timeout. |
+| `REQUEST_TIMEOUT_SECONDS` | `10` | Tavily and page-retrieval request timeout. |
+| `MODEL_TIMEOUT_SECONDS` | `120` | Gemini report-generation request timeout. |
 | `MAX_REQUESTS` | `20` | Per-run request budget. |
 | `MAX_RESULTS_PER_QUERY` | `10` | Search result limit. |
 | `MAX_RESPONSE_BYTES` | `1000000` | Response-size limit. |
