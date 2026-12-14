@@ -82,7 +82,7 @@ def test_empty_evidence_is_explicit_and_does_not_call_gemini():
     assert client.calls == []
 
 
-def test_insufficient_evidence_uses_safe_fallback_without_model_call():
+def test_candidate_evidence_reaches_gemini_without_raw_unresolved_passages():
     question, evidence, citations = inputs()
     candidate = (
         Evidence(
@@ -96,16 +96,23 @@ def test_insufficient_evidence_uses_safe_fallback_without_model_call():
             source_urls=evidence[0].source_urls,
         ),
     )
-    client = FakeInteractions({})
+    client = FakeInteractions(
+        {
+            "content": "The available source suggests the method works, but this remains unverified [citation-1].",
+            "citation_ids": ["citation-1"],
+            "unresolved_questions": ["Independent verification is still needed."],
+        }
+    )
     generator = GeminiReportGenerator(
         model_name="gemini-test",
         client=type("Client", (), {"interactions": client})(),
     )
     report = generator.generate(question, candidate, citations)
 
-    assert report.metadata["generator"] == "gemini-insufficient-evidence-fallback"
-    assert "Candidate evidence" in report.content
-    assert client.calls == []
+    assert report.metadata["generator"] == "gemini"
+    assert report.unresolved_questions == ("Independent verification is still needed.",)
+    assert evidence[0].passage not in report.unresolved_questions
+    assert client.calls
 
 
 def test_gemini_provider_failures_are_safe():

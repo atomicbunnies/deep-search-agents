@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from typing import Any
 
 from deep_search_agents.config import AppConfig, ConfigurationError
@@ -71,16 +70,6 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
         citation_values = self._citations(citations)
         if not evidence_values:
             return self._insufficient_report(question)
-        if not any(item.status == "supporting" for item in evidence_values):
-            fallback = self._generate(question, evidence_values, citation_values)
-            return replace(
-                fallback,
-                metadata={
-                    **fallback.metadata,
-                    "generator": "gemini-insufficient-evidence-fallback",
-                    "model_name": self.model_name,
-                },
-            )
 
         prompt = self._prompt(question, evidence_values, citation_values)
         payload = self._request(prompt)
