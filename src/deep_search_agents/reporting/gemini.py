@@ -21,6 +21,47 @@ from deep_search_agents.reporting.generator import CitationBackedReportGenerator
 
 
 _CITATION_REFERENCE = re.compile(r"\[([A-Za-z0-9][A-Za-z0-9_.:-]*)\]")
+_REPORT_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "content": {"type": "string"},
+        "citation_ids": {"type": "array", "items": {"type": "string"}},
+        "unresolved_questions": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["content", "citation_ids", "unresolved_questions"],
+}
+
+
+def _safe_provider_diagnostics(error: Exception) -> dict[str, object]:
+    """Return bounded diagnostics without copying provider error text."""
+
+    details: dict[str, object] = {"exception_type": type(error).__name__}
+    status_code = getattr(error, "code", None)
+    if not isinstance(status_code, int):
+        response = getattr(error, "response", None)
+        status_code = getattr(response, "status_code", None)
+    if isinstance(status_code, int) and 100 <= status_code <= 599:
+        details["status_code"] = status_code
+
+    provider_status = getattr(error, "status", None)
+    if isinstance(provider_status, str) and re.fullmatch(r"[A-Z0-9_ -]{1,64}", provider_status):
+        details["provider_status"] = provider_status
+
+    error_type = type(error).__name__.casefold()
+    if status_code in {401, 403} or provider_status in {"UNAUTHENTICATED", "PERMISSION_DENIED"}:
+        category = "authentication_or_permission"
+    elif status_code == 429 or provider_status in {"RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED"}:
+        category = "quota_or_rate_limit"
+    elif status_code == 404 or provider_status == "NOT_FOUND":
+        category = "model_or_endpoint"
+    elif status_code == 400 or provider_status in {"INVALID_ARGUMENT", "FAILED_PRECONDITION"}:
+        category = "invalid_request"
+    elif "timeout" in error_type:
+        category = "timeout"
+    else:
+        category = "provider"
+    details["category"] = category
+    return details
 
 
 class GeminiReportGenerator(CitationBackedReportGenerator):
@@ -145,7 +186,11 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
                 return interactions.create(
                     model=self.model_name,
                     input=prompt,
-                    response_format={"type": "json_object"},
+                    response_format={
+                        "type": "text",
+                        "mime_type": "application/json",
+                        "schema": _REPORT_RESPONSE_SCHEMA,
+                    },
                 )
             models = getattr(self.client, "models", None)
             if models is not None and hasattr(models, "generate_content"):
@@ -155,11 +200,13 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
                     config={"response_mime_type": "application/json"},
                 )
         except Exception as error:
-            raise ProviderError(
+            provider_error = ProviderError(
                 "gemini",
                 "Gemini report generation failed",
                 retryable=True,
-            ) from error
+            )
+            provider_error.details.update(_safe_provider_diagnostics(error))
+            raise provider_error from error
         raise ConfigurationError(
             "Gemini client does not expose a supported generation API",
             field_name="MODEL_PROVIDER",

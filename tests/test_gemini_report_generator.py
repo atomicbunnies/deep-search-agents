@@ -56,6 +56,22 @@ def test_gemini_adapter_validates_mocked_structured_output():
     assert report.citations[0].citation_id == "citation-1"
     assert client.calls[0]["model"] == "gemini-test"
     assert "evidence_id=evidence-1" in client.calls[0]["input"]
+    assert client.calls[0]["response_format"] == {
+        "type": "text",
+        "mime_type": "application/json",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "content": {"type": "string"},
+                "citation_ids": {"type": "array", "items": {"type": "string"}},
+                "unresolved_questions": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+            },
+            "required": ["content", "citation_ids", "unresolved_questions"],
+        },
+    }
 
 
 def test_invented_citations_fail_without_network_access():
@@ -116,9 +132,13 @@ def test_candidate_evidence_reaches_gemini_without_raw_unresolved_passages():
 
 
 def test_gemini_provider_failures_are_safe():
+    class FakeApiError(Exception):
+        code = 400
+        status = "INVALID_ARGUMENT"
+
     class FailingInteractions:
         def create(self, **kwargs):
-            raise RuntimeError("secret response body")
+            raise FakeApiError("secret response body")
 
     generator = GeminiReportGenerator(
         model_name="gemini-test",
@@ -127,3 +147,11 @@ def test_gemini_provider_failures_are_safe():
     with pytest.raises(ProviderError) as context:
         generator.generate(*inputs())
     assert "secret response body" not in str(context.value)
+    assert context.value.details == {
+        "category": "invalid_request",
+        "exception_type": "FakeApiError",
+        "provider": "gemini",
+        "provider_status": "INVALID_ARGUMENT",
+        "retryable": True,
+        "status_code": 400,
+    }
