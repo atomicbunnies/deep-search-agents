@@ -1,6 +1,13 @@
-# Paste-ready M6 merge and integration prompt
+# Historical M6 merge and integration prompt (superseded)
 
-Replace `<M7_M8_BRANCH_OR_COMMIT>` and `<M6_BRANCH_OR_COMMIT>` before giving this prompt to the coding agent. The M7/M8 work must be committed or otherwise present in the same workspace first; an agent cannot merge uncommitted changes that exist only on another computer.
+> **Do not execute this handoff.** It was written before M6 was merged. M6 PR
+> #42 and the M7/M8 composition are present in `main` at
+> `b3e00355ff9cf4ea4aa550ced0db7d86e878a66a`. The instructions below are kept
+> only as project history; their merge, branch-ref, and integration status
+> statements are not current. Use the README and M9 handoff for current
+> project state.
+
+Original pre-merge instructions follow for historical reference.
 
 ```text
 You are integrating Milestone 6 (report generation and citation validation) into the Deep Search Agents repository after M7 and M8 were implemented.

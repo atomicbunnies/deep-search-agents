@@ -1,17 +1,25 @@
 # Gap-driven iterative search
 
-M4-2 adds `IterativeSearchAgent` on top of the M4-1 bounded coordinator. A
-replaceable `GapAnalyzer` returns explicit `ResearchGap` records classified as
-`unanswered`, `weak`, or `conflicting`. Each follow-up query includes the gap
-identifier and reason in its purpose and remains linked to the originating
-sub-question objective.
+`IterativeSearchAgent` runs the bounded coordinator for an initial round,
+passes the resulting `ResearchRun` to an injected `GapAnalyzer`, and creates
+traceable follow-up queries only when the analyzer returns explicit
+`unanswered`, `weak`, or `conflicting` gaps. Query and source deduplication,
+round limits, partial failures, and continue/stop decisions are retained in
+the run trace.
 
-The default `NoOpGapAnalyzer` stops after the first round because M5-1 evidence
-analysis is not implemented yet. Tests inject a deterministic analyzer to
-exercise continuation, maximum-round stopping, duplicate-query prevention,
-source reprocessing prevention, and partial follow-up failures.
+The default `NoOpGapAnalyzer` deliberately stops after the first round.
+`EvidenceGapAnalyzer` is available and can classify evidence already present
+on a `ResearchRun`; however, `ResearchRunCoordinator` itself returns results
+and documents without running M5 evidence analysis. Consequently, the current
+web demo and live web workflows use a one-round coordinator, and the M8
+iterative evaluation uses a separate minimum-source gap rule. Wiring
+evidence-backed gap assessment into an application iteration loop requires
+an explicit composition that analyzes interim documents before each gap
+assessment; the M9 workflow tests do not claim that this integration is
+present.
 
-This interface is intentionally temporary and narrow: M4-2 does not rank
-evidence, verify sources, resolve conflicts, or claim that a gap is genuinely
-resolved. A future M5-1 implementation can provide evidence-backed gap
-assessments through the same boundary.
+The agent does not infer that a gap is resolved, verify factual truth, or
+perform semantic contradiction detection. Evidence states are supplied by the
+configured analyzer. Tests cover generated follow-up queries, bounded
+stopping, duplicate prevention, invalid gap references, and partial
+follow-up failures.

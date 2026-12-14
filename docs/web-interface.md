@@ -13,7 +13,19 @@ deep-search-web
 
 Open `http://127.0.0.1:8000`. The demo requires no API keys and makes no network requests during research runs. It uses frozen synthetic sources so first-time evaluators see a repeatable question-to-report workflow.
 
-For live Tavily retrieval, export `.env` and run:
+For live Tavily retrieval, provide configuration in the process environment.
+The application does not automatically load `.env`.
+
+### Windows PowerShell
+
+```powershell
+$env:SEARCH_PROVIDER = "tavily"
+# Optional in development; never commit a real key.
+$env:SEARCH_API_KEY = "<your local Tavily key>"
+deep-search-web --mode live
+```
+
+### macOS/Linux Bash
 
 ```bash
 set -a
