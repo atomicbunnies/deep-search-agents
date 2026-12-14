@@ -20,7 +20,10 @@ from deep_search_agents.domain import (
 from deep_search_agents.reporting.generator import CitationBackedReportGenerator
 
 
-_CITATION_REFERENCE = re.compile(r"\[([A-Za-z0-9][A-Za-z0-9_.:-]*)\]")
+_CITATION_TOKEN = r"[A-Za-z0-9][A-Za-z0-9_.:-]*"
+_CITATION_REFERENCE = re.compile(
+    rf"\[\s*({_CITATION_TOKEN}(?:\s*[,;]\s*{_CITATION_TOKEN})*)\s*\]"
+)
 _REPORT_RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -30,6 +33,13 @@ _REPORT_RESPONSE_SCHEMA = {
     },
     "required": ["content", "citation_ids", "unresolved_questions"],
 }
+_MAX_CITATION_CORRECTION_ATTEMPTS = 1
+
+
+def _retryable_citation_error(message: str) -> ValidationError:
+    error = ValidationError("model_output", message)
+    error.details["citation_alignment"] = "retryable"
+    return error
 
 
 def _safe_provider_diagnostics(error: Exception) -> dict[str, object]:
@@ -112,72 +122,137 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
         if not evidence_values:
             return self._insufficient_report(question)
 
-        prompt = self._prompt(question, evidence_values, citation_values)
-        payload = self._request(prompt)
-        content, citation_ids, unresolved = self._parse_payload(payload)
         citations_by_id = {item.citation_id: item for item in citation_values}
-        unknown = set(citation_ids) - set(citations_by_id)
-        if unknown:
-            raise ValidationError(
-                "model_output",
-                "model output referenced a citation outside the supplied inventory",
+        prompt = self._prompt(question, evidence_values, citation_values)
+        correction_attempts = 0
+        for attempt in range(_MAX_CITATION_CORRECTION_ATTEMPTS + 1):
+            payload = self._request(prompt)
+            try:
+                content, citation_ids, unresolved = self._validated_model_output(
+                    payload,
+                    citations_by_id,
+                )
+            except ValidationError as error:
+                if (
+                    attempt < _MAX_CITATION_CORRECTION_ATTEMPTS
+                    and error.details.get("citation_alignment") == "retryable"
+                ):
+                    correction_attempts += 1
+                    prompt = self._correction_prompt(prompt)
+                    continue
+                raise
+
+            if len(content.split()) > 1_200:
+                raise ValidationError("model_output", "generated report exceeds the word limit")
+
+            selected_citations = tuple(
+                citations_by_id[citation_id] for citation_id in citation_ids
             )
-        references = set(_CITATION_REFERENCE.findall(content))
-        unknown_references = references - set(citations_by_id)
-        if unknown_references or references != set(citation_ids):
-            raise ValidationError(
+            evidence_ids = tuple(
+                dict.fromkeys(
+                    evidence_id
+                    for citation in selected_citations
+                    for evidence_id in citation.evidence_ids
+                )
+            )
+            report = ResearchReport(
+                question=question,
+                content=content,
+                citations=selected_citations,
+                unresolved_questions=unresolved,
+                metadata={
+                    "generator": "gemini",
+                    "model_name": self.model_name,
+                    "evidence_count": str(len(evidence_values)),
+                    "citation_count": str(len(selected_citations)),
+                    "citation_correction_attempts": str(correction_attempts),
+                },
+                sections=(
+                    ReportSection("original-question", "Original research question", question.text),
+                    ReportSection(
+                        "answer",
+                        "Answer",
+                        content,
+                        evidence_ids=evidence_ids,
+                        citation_ids=tuple(citation_ids),
+                    ),
+                    ReportSection(
+                        "limitations",
+                        "Limitations and unresolved questions",
+                        "\n".join(
+                            f"- {item}" for item in unresolved
+                        ) or "- No additional limitations were returned by the model.",
+                    ),
+                ),
+            )
+            self.validator.validate(report, evidence_values)
+            return report
+
+        raise AssertionError("citation correction loop exhausted unexpectedly")
+
+    @classmethod
+    def _validated_model_output(
+        cls,
+        payload: object,
+        citations_by_id: Mapping[str, Citation],
+    ) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+        content, citation_ids, unresolved = cls._parse_payload(payload)
+        content, inline_ids = cls._normalize_inline_citations(content)
+        inventory_ids = set(citations_by_id)
+        returned_ids = set(citation_ids)
+        unknown_returned = returned_ids - inventory_ids
+        unknown_inline = inline_ids - inventory_ids
+        if unknown_returned or unknown_inline or inline_ids != returned_ids:
+            error = ValidationError(
                 "model_output",
                 "inline citations do not match the supplied citation inventory",
             )
-        if not references:
-            raise ValidationError(
+            error.details.update(
+                {
+                    "citation_alignment": "retryable",
+                    "inline_citation_ids": sorted(inline_ids),
+                    "returned_citation_ids": sorted(returned_ids),
+                    "inventory_citation_ids": sorted(inventory_ids),
+                    "unknown_inline_citation_ids": sorted(unknown_inline),
+                    "unknown_returned_citation_ids": sorted(unknown_returned),
+                }
+            )
+            raise error
+        if not inline_ids:
+            error = ValidationError(
                 "model_output",
                 "a report with evidence must contain at least one inline citation",
             )
-        if len(content.split()) > 1_200:
-            raise ValidationError("model_output", "generated report exceeds the word limit")
+            error.details["citation_alignment"] = "retryable"
+            raise error
+        return content, citation_ids, unresolved
 
-        selected_citations = tuple(
-            citations_by_id[citation_id] for citation_id in citation_ids
-        )
-        evidence_ids = tuple(
-            dict.fromkeys(
-                evidence_id
-                for citation in selected_citations
-                for evidence_id in citation.evidence_ids
+    @staticmethod
+    def _normalize_inline_citations(content: str) -> tuple[str, set[str]]:
+        """Normalize grouped citation markers without accepting unknown IDs."""
+
+        references: set[str] = set()
+
+        def replace(match: re.Match[str]) -> str:
+            ids = tuple(
+                item.strip()
+                for item in re.split(r"\s*[,;]\s*", match.group(1))
             )
+            references.update(ids)
+            return " ".join(f"[{citation_id}]" for citation_id in ids)
+
+        return _CITATION_REFERENCE.sub(replace, content), references
+
+    @staticmethod
+    def _correction_prompt(prompt: str) -> str:
+        return (
+            f"{prompt}\n\n"
+            "Correction required: return the same JSON shape using only citation IDs "
+            "from the supplied inventory. The set of citation_ids must exactly match "
+            "the inline citations in content. Format every citation as [citation-id] "
+            "or as a comma-separated group such as [citation-1, citation-2]. "
+            "Do not invent, omit, or rename citations."
         )
-        report = ResearchReport(
-            question=question,
-            content=content,
-            citations=selected_citations,
-            unresolved_questions=unresolved,
-            metadata={
-                "generator": "gemini",
-                "model_name": self.model_name,
-                "evidence_count": str(len(evidence_values)),
-                "citation_count": str(len(selected_citations)),
-            },
-            sections=(
-                ReportSection("original-question", "Original research question", question.text),
-                ReportSection(
-                    "answer",
-                    "Answer",
-                    content,
-                    evidence_ids=evidence_ids,
-                    citation_ids=tuple(citation_ids),
-                ),
-                ReportSection(
-                    "limitations",
-                    "Limitations and unresolved questions",
-                    "\n".join(
-                        f"- {item}" for item in unresolved
-                    ) or "- No additional limitations were returned by the model.",
-                ),
-            ),
-        )
-        self.validator.validate(report, evidence_values)
-        return report
 
     def _request(self, prompt: str) -> object:
         try:
@@ -240,16 +315,24 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
         if not isinstance(content, str) or not content.strip():
             raise ValidationError("model_output", "Gemini response content must be non-empty text")
         if isinstance(citation_ids, (str, bytes)) or not isinstance(citation_ids, Sequence):
-            raise ValidationError("model_output", "citation_ids must be a sequence")
+            raise _retryable_citation_error("citation_ids must be a sequence")
         if isinstance(unresolved, (str, bytes)) or not isinstance(unresolved, Sequence):
             raise ValidationError("model_output", "unresolved_questions must be a sequence")
         if not all(isinstance(item, str) and item.strip() for item in citation_ids):
-            raise ValidationError("model_output", "citation_ids must contain text identifiers")
+            raise _retryable_citation_error(
+                "citation_ids must contain text identifiers"
+            )
         if not all(isinstance(item, str) and item.strip() for item in unresolved):
             raise ValidationError("model_output", "unresolved_questions must contain text")
-        if len(set(citation_ids)) != len(citation_ids):
-            raise ValidationError("model_output", "citation_ids must be unique")
-        return content.strip(), tuple(citation_ids), tuple(unresolved)
+        normalized_citation_ids = tuple(item.strip() for item in citation_ids)
+        normalized_unresolved = tuple(item.strip() for item in unresolved)
+        if len(set(normalized_citation_ids)) != len(normalized_citation_ids):
+            raise _retryable_citation_error("citation_ids must be unique")
+        return (
+            content.strip(),
+            normalized_citation_ids,
+            normalized_unresolved,
+        )
 
     @staticmethod
     def _prompt(

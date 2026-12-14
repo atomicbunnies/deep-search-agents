@@ -11,6 +11,8 @@ class FakeInteractions:
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
+        if isinstance(self.response, list):
+            return self.response.pop(0)
         return self.response
 
 
@@ -41,6 +43,29 @@ def inputs():
     return question, evidence, citations
 
 
+def inputs_with_two_citations():
+    question, evidence, citations = inputs()
+    second_evidence = Evidence(
+        "evidence-2",
+        "The method is repeatable.",
+        "The method is repeatable in a second controlled fixture.",
+        "https://example.com/second-source",
+        source_location="paragraph-2",
+        status="supporting",
+        source_id="source-2",
+        source_urls=("https://example.com/second-source",),
+    )
+    second_citation = Citation(
+        "citation-2",
+        "https://example.com/second-source",
+        "Second example source",
+        "paragraph-2",
+        evidence_ids=("evidence-2",),
+        source_id="source-2",
+    )
+    return question, evidence + (second_evidence,), citations + (second_citation,)
+
+
 def test_gemini_adapter_validates_mocked_structured_output():
     client = FakeInteractions(
         {
@@ -54,6 +79,7 @@ def test_gemini_adapter_validates_mocked_structured_output():
 
     assert report.content.startswith("The method works")
     assert report.citations[0].citation_id == "citation-1"
+    assert report.metadata["citation_correction_attempts"] == "0"
     assert client.calls[0]["model"] == "gemini-test"
     assert "evidence_id=evidence-1" in client.calls[0]["input"]
     assert client.calls[0]["response_format"] == {
@@ -86,6 +112,81 @@ def test_invented_citations_fail_without_network_access():
 
     with pytest.raises(ValidationError):
         generator.generate(*inputs())
+    assert len(client.calls) == 2
+
+
+def test_grouped_inline_citations_are_normalized_without_weakening_validation():
+    client = FakeInteractions(
+        {
+            "content": "The method works in both fixtures [ citation-1, citation-2 ].",
+            "citation_ids": ["citation-1", "citation-2"],
+            "unresolved_questions": [],
+        }
+    )
+    generator = GeminiReportGenerator(
+        model_name="gemini-test",
+        client=type("Client", (), {"interactions": client})(),
+    )
+
+    report = generator.generate(*inputs_with_two_citations())
+
+    assert report.content.endswith("[citation-1] [citation-2].")
+    assert {citation.citation_id for citation in report.citations} == {
+        "citation-1",
+        "citation-2",
+    }
+    assert len(client.calls) == 1
+
+
+def test_one_citation_correction_attempt_can_repair_alignment():
+    client = FakeInteractions(
+        [
+            {
+                "content": "The method works [citation-invented].",
+                "citation_ids": ["citation-invented"],
+                "unresolved_questions": [],
+            },
+            {
+                "content": "The method works [citation-1].",
+                "citation_ids": ["citation-1"],
+                "unresolved_questions": [],
+            },
+        ]
+    )
+    generator = GeminiReportGenerator(
+        model_name="gemini-test",
+        client=type("Client", (), {"interactions": client})(),
+    )
+
+    report = generator.generate(*inputs())
+
+    assert report.metadata["citation_correction_attempts"] == "1"
+    assert len(client.calls) == 2
+    assert "Correction required" in client.calls[1]["input"]
+
+
+def test_citation_alignment_diagnostics_identify_all_mismatched_sets():
+    client = FakeInteractions(
+        {
+            "content": "The method works [citation-invented].",
+            "citation_ids": ["citation-returned"],
+            "unresolved_questions": [],
+        }
+    )
+    generator = GeminiReportGenerator(
+        model_name="gemini-test",
+        client=type("Client", (), {"interactions": client})(),
+    )
+
+    with pytest.raises(ValidationError) as context:
+        generator.generate(*inputs())
+
+    assert len(client.calls) == 2
+    assert context.value.details["inline_citation_ids"] == ["citation-invented"]
+    assert context.value.details["returned_citation_ids"] == ["citation-returned"]
+    assert context.value.details["inventory_citation_ids"] == ["citation-1"]
+    assert context.value.details["unknown_inline_citation_ids"] == ["citation-invented"]
+    assert context.value.details["unknown_returned_citation_ids"] == ["citation-returned"]
 
 
 def test_empty_evidence_is_explicit_and_does_not_call_gemini():
