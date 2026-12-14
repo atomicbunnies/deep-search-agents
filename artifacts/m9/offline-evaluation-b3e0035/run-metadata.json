@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-13",
+  "repository_base_commit": "b3e00355ff9cf4ea4aa550ced0db7d86e878a66a",
+  "branch": "feature/m9-integration-documentation",
+  "command": ".\\.venv\\Scripts\\python.exe -m deep_search_agents.evaluation.cli --dataset evaluation_data\\v1\\cases.json --output-dir artifacts\\m9\\offline-evaluation-b3e0035",
+  "operating_system": "Windows",
+  "python_version": "3.11.9",
+  "package_version": "0.1.0",
+  "dataset": {
+    "name": "deep-search-agents-offline-evaluation",
+    "version": "1.0.0",
+    "cases": 5,
+    "splits": {
+      "development": 3,
+      "holdout": 2
+    }
+  },
+  "execution": {
+    "mode": "deterministic offline",
+    "external_network_calls": false,
+    "tavily_calls": false,
+    "gemini_calls": false,
+    "result_records": 20,
+    "incomplete_records": 0
+  },
+  "systems": [
+    "one_shot",
+    "iterative",
+    "no_iteration_ablation",
+    "page_limit_1"
+  ],
+  "interpretation": "Descriptive measurements on the checked-in project-authored synthetic corpus; not a claim of real-web accuracy or superiority."
+}

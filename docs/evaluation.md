@@ -96,18 +96,46 @@ The primary threats are the small synthetic corpus, incomplete relevance annotat
 - Data preparation: validate questions, canonicalize URLs, deduplicate results, and freeze development/holdout membership.
 - Modeling: configure the one-shot baseline, iterative workflow, ablation, and sensitivity variant. These are inference workflows, not trained models.
 - Evaluation: calculate automatic metrics, perform the separate human review, inspect failures, and generate tables/plots.
-- Deployment: hand the same contracts to the web application and production providers after M6/M7 integration.
+- Deployment: use the existing M7 web application with the shared M6 report components; cloud hosting and production operations remain separate, unimplemented deployment work.
 
 ## Training and deployment decisions
 
 No component is trained or retrained in M8. The deterministic planner and ranking rules are configured code; any future pretrained LLM is inference-only unless the project adds an explicit optimization dataset, objective, update procedure, and saved learned artifact.
 
-Cloud deployment is deferred to the M7/M9 owners because M8 does not own the website or infrastructure. The supported fallback is the documented local command with frozen data and no credentials. Before claiming cloud availability, record the deployed URL, provider configuration, secret management, region, and a successful end-to-end evaluation run. This documented gap must remain visible if deployment is not completed.
+Cloud deployment remains unimplemented. M7's local web application and the M6 report components are present in the current main base, but there is no selected hosting platform, production server, or durable run store. The supported fallback is the documented local command with frozen data and no credentials. Before claiming cloud availability, record the deployed URL, provider configuration, secret management, region, and a successful end-to-end evaluation run. This documented gap must remain visible if deployment is not completed.
 
-## M6 integration status
+## M6 integration status and recorded offline run
 
 The default baseline and iterative workflows use the shared M6 components and
 retain the complete evidence inventory while bounding report context. The
-offline evaluation command was rerun after integration and produced validated
-citation metrics with no incomplete runs. Generated JSON/CSV/SVG/summary files
-remain reproducible artifacts and must be preserved for final analysis.
+offline command was executed on Windows with Python 3.11.9 from repository
+commit `b3e00355ff9cf4ea4aa550ced0db7d86e878a66a`, before M9 test and
+documentation-only changes:
+
+```powershell
+.\.venv\Scripts\python.exe -m deep_search_agents.evaluation.cli `
+  --dataset evaluation_data\v1\cases.json `
+  --output-dir artifacts\m9\offline-evaluation-b3e0035
+```
+
+The run produced 20 case-system records across the five synthetic cases and
+four configurations; all 20 completed, with zero incomplete runs. Recorded
+macro-averages were:
+
+| Configuration | Retrieval coverage | Citation completeness | Citation correctness | Source diversity | Duplicate rate |
+|---|---:|---:|---:|---:|---:|
+| `one_shot` | 0.600 | 1.000 | 1.000 | 1.000 | 0.450 |
+| `iterative` | 0.900 | 1.000 | 1.000 | 1.000 | 0.387 |
+| `no_iteration_ablation` | 0.600 | 1.000 | 1.000 | 1.000 | 0.450 |
+| `page_limit_1` | 0.900 | 1.000 | 1.000 | 1.000 | 0.453 |
+
+These are measurements of the checked-in, project-authored offline corpus and
+the current deterministic workflows, not final measurements of real-web
+research quality. Citation correctness measures source linkage, not semantic
+entailment. Human-review criteria were not completed as part of this run, and
+the results do not establish superiority. The generated
+[`results.json`](../artifacts/m9/offline-evaluation-b3e0035/results.json),
+[`results.csv`](../artifacts/m9/offline-evaluation-b3e0035/results.csv),
+[`summary.md`](../artifacts/m9/offline-evaluation-b3e0035/summary.md), and
+[`metrics.svg`](../artifacts/m9/offline-evaluation-b3e0035/metrics.svg) are
+preserved alongside this project snapshot.

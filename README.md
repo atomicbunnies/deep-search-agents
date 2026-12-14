@@ -1,82 +1,150 @@
 # Deep Web Search Agents
 
-CMPE 255 group project by the 4 Musketeers: an AI-powered deep research
-application that will plan multi-step web searches, gather and verify evidence,
-and generate cited reports. The project now includes a dependency-light,
-deterministic search, evidence, and citation-backed report pipeline; external
-LLM reasoning and live provider credentials remain optional future integrations.
+CMPE 255 group project by the 4 Musketeers: a local research application that
+plans bounded searches, retrieves documents, extracts and verifies explicit
+evidence states, and generates citation-backed reports. Its deterministic
+offline mode needs no API keys or external services. It does not claim that
+lexical matching or evidence-state labels establish factual truth.
 
-## Local setup
+## Installation
 
-Python 3.10 or newer is required. No API keys or external services are needed
-for Phase 0.
+Python 3.10 or newer is required. From the repository root:
+
+### Windows PowerShell
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+```
+
+### macOS/Linux
 
 ```bash
-# macOS/Linux
 python3 -m venv .venv
 source .venv/bin/activate
-
-# Windows (PowerShell)
-# py -m venv .venv
-# .venv\\Scripts\\Activate.ps1
-
 python -m pip install -e ".[dev]"
-cp .env.example .env
-python -m deep_search_agents
 ```
 
-The application prints a local readiness status. Run the tests with:
+The package has no required runtime dependencies. The `dev` extra installs
+pytest. Do not commit `.env` or credentials; the application does not
+automatically load `.env` files.
 
-```bash
-python -m unittest discover -s tests
-# or, after installing the development extra:
-python -m pytest
+## Run locally
+
+The package CLI is a readiness/status smoke check, not the research interface:
+
+```powershell
+python -m deep_search_agents --status
 ```
 
-Run the deterministic baseline-versus-agent evaluation with:
+Launch the deterministic offline website:
 
-```bash
-deep-search-evaluate --output-dir evaluation_results
+```powershell
+deep-search-web
 ```
 
-The runner emits machine-readable results, a comparison CSV, an analysis
-summary, and an SVG metric chart. See [M8 evaluation protocol](docs/evaluation.md)
-for metric definitions, data provenance, holdout policy, ablation and
-sensitivity configurations, limitations, and the M6 integration boundary.
+Open `http://127.0.0.1:8000`, submit a question, and inspect the report,
+citations, evidence, and run status. The demo uses frozen synthetic sources;
+it does not fetch the live web.
 
-Launch the deterministic local website with:
+For Bash shells, the same console command is:
 
 ```bash
 deep-search-web
 ```
 
-Then open `http://127.0.0.1:8000`. The local demo accepts a question, exposes
-observable run progress, and renders a validated cited report with source and
-evidence views without network access or API keys. See the [M7 web interface](docs/web-interface.md)
-for the API contract, architecture, configuration, limitations, and M6 wiring.
+See [the web-interface guide](docs/web-interface.md) for the API, demo
+limitations, and optional live mode.
 
-To use live Tavily retrieval, export the repository-root `.env` and select
-live mode:
+## Optional live providers
 
-```bash
-set -a
-source .env
-set +a
+Live Tavily retrieval is separate from report generation. In Windows
+PowerShell, set the provider and, if available, its key in the current shell:
+
+```powershell
+$env:SEARCH_PROVIDER = "tavily"
+# Optional in development; use a locally managed secret, never a committed value.
+$env:SEARCH_API_KEY = "<your local Tavily key>"
 deep-search-web --mode live
 ```
 
-Development mode supports Tavily's rate-limited keyless access. Add a Tavily
-key as `SEARCH_API_KEY` for the free monthly allowance or before production.
+Tavily supports documented keyless development access, subject to its limits.
+Production requires a configured search key. The live path makes external
+requests; it was not used for this audit/validation.
 
-The live path uses deterministic M6 report synthesis by default. To enable the
-optional Gemini adapter, install `python -m pip install -e ".[dev,gemini]"`,
-set `MODEL_PROVIDER=gemini`, `MODEL_NAME`, and `MODEL_API_KEY` (or
-`GEMINI_API_KEY`), then export the environment before launch. Tests use injected
-mock clients and never call Gemini.
+The optional Gemini report adapter requires the `gemini` extra and explicit
+configuration. Tests inject a mock client and make no Gemini calls:
 
-Run the test commands from the repository root after activating the virtual
-environment and completing the editable installation above. The installation
-makes the `src/` package importable without setting `PYTHONPATH` manually.
+```powershell
+python -m pip install -e ".[dev,gemini]"
+$env:MODEL_PROVIDER = "gemini"
+$env:MODEL_NAME = "<supported model identifier>"
+$env:MODEL_API_KEY = "<your local model key>"
+deep-search-web --mode live
+```
+
+Gemini inference is not model training, and ordinary Gemini generation is not
+live search. See [configuration](docs/configuration.md) before enabling a
+provider.
+
+## Tests
+
+Run from the repository root with the development environment active:
+
+```powershell
+pytest -q
+python -m unittest discover -s tests
+```
+
+The default test suite uses deterministic fixtures and injected transports; it
+does not require API keys or network access.
+
+## Evaluation
+
+Run the deterministic baseline/iterative comparison:
+
+```powershell
+deep-search-evaluate --output-dir evaluation_results
+```
+
+The command writes JSON results, a CSV table, an analysis summary, and an SVG
+chart. The protocol and interpretation limits are documented in
+[docs/evaluation.md](docs/evaluation.md). A run performed for M9 is preserved
+in [`artifacts/m9/offline-evaluation-b3e0035`](artifacts/m9/offline-evaluation-b3e0035/summary.md).
+
+### Recorded offline sample
+
+The preserved run used the five-case, project-authored synthetic dataset and
+four M8 configurations (20 case-system records). All 20 completed. Macro
+retrieval coverage was 0.600 for one-shot and 0.900 for iterative; citation
+completeness and source-link correctness were 1.000 for both. These are
+descriptive measurements of the frozen offline corpus, not evidence of
+real-world accuracy or superiority. See the [complete summary](artifacts/m9/offline-evaluation-b3e0035/summary.md)
+and [machine-readable results](artifacts/m9/offline-evaluation-b3e0035/results.json).
+
+## Architecture and limitations
+
+```text
+Question → deterministic planner → bounded search/retrieval
+         → evidence analysis → bounded evidence selection
+         → cited report + validation → local web/API or offline evaluation
+```
+
+The M8 evaluation separately compares one-shot and bounded iterative
+configurations. The current web demo and live composition use a one-round
+coordinator; evidence analysis is not run between iterative search rounds.
+
+The local website runs in process memory using the standard-library WSGI server;
+it is not a hardened public deployment. The default report generator is
+deterministic and labels evidence states. The optional Gemini adapter is
+replaceable and does not independently verify truth. The evaluation corpus is
+small and synthetic; no component is trained or retrained by the evaluation.
+Cloud deployment and human-reviewed evaluation results are not included.
+
+See [CRISP-DM methodology](docs/crisp-dm.md) and the
+[M9 integration handoff](docs/m9-integration-handoff.md) for verified project
+state, measured commands, pending responsibilities, and submission checklist.
 
 ## Project layout
 
@@ -84,19 +152,9 @@ makes the `src/` package importable without setting `PYTHONPATH` manually.
 src/deep_search_agents/
   search/       search planning, retrieval, collection, and iterative search
   evidence/     evidence extraction, ranking, gap analysis, and verification
-  reporting/    deterministic citation-backed report generation and validation
-  evaluation/   baseline comparison, metrics, and evaluation artifacts
+  reporting/    deterministic and optional Gemini reports, validation
+  evaluation/  baseline comparison, metrics, and evaluation artifacts
   ui/           command-line and local web application entry points
-tests/          smoke tests
+tests/          unit and deterministic integration tests
+docs/           configuration, architecture, evaluation, and handoff guides
 ```
-
-The project remains dependency-light and supports deterministic offline
-evaluation, evidence analysis, and citation-backed report generation. The
-deterministic implementation does not claim semantic LLM reasoning,
-independent source authority, or factual verification beyond explicit evidence
-states. Live Tavily retrieval is an explicit optional mode; production report
-composition uses the shared M6 generator, bounded selector, citation builder,
-and validator. Gemini remains an explicitly configured optional provider.
-
-See [Configuration](docs/configuration.md) for supported environment variables,
-safe local defaults, and secret-handling guidance.
