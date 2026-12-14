@@ -54,6 +54,16 @@ def test_offline_protocol_runs_all_cases_and_writes_traceable_artifacts(tmp_path
     assert len(results) == len(dataset.cases) * 4
     assert {item.system.role for item in results} == {"baseline", "candidate", "ablation", "sensitivity"}
     assert all(item.run is not None for item in results)
+    assert all(
+        item.run.report is not None
+        and item.run.report.metadata["generator"] == "deterministic-citation-backed"
+        for item in results
+    )
+    assert all(
+        citation.evidence_ids
+        for item in results
+        for citation in item.run.report.citations
+    )
 
     write_json(tmp_path / "results.json", dataset, results)
     write_csv(tmp_path / "results.csv", results)

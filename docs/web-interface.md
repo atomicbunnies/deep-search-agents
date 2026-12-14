@@ -79,10 +79,10 @@ Unknown IDs return `404`. Status values are `pending`, `running`, `completed`, a
 ### `GET /api/health`
 
 Reports whether the local process is ready, identifies retrieval mode, and exposes
-`report_generation`. The current value is `evidence-preview`; M6 should change it
-to `model-synthesis` only after the production generator and citation validator
-are actually wired. It is a process check, not proof that external providers are
-configured.
+`report_generation`. The integrated value is `model-synthesis`; this confirms the
+M6 generator/validator composition is selected, not that external providers or
+Gemini credentials are available. It is a process check, not proof of factual
+correctness.
 
 ## Architecture boundary
 
@@ -102,33 +102,34 @@ FullResearchWorkflow
     └── ReportValidator        ← M6-2 implementation
 ```
 
-The web layer consumes only application/domain records. It does not import a search vendor, model SDK, or M6 implementation. `FullResearchWorkflow` is the production composition boundary.
+The web layer consumes only application/domain records. It does not import a search vendor or model SDK. `FullResearchWorkflow` and `TavilyResearchWorkflow` are the composition boundaries; provider/model adapters remain replaceable.
 
-## Exact M6 integration
+## M6 integration
 
-M6 does **not** connect automatically. Its teammate should provide:
+The repository now provides:
 
-1. a `ReportGenerator` whose `generate(question, evidence, citations)` returns the shared `ResearchReport` model (or coordinate a shared-model update before merging);
-2. a citation builder if M6 owns citation construction, or the documented citation input requirements;
-3. a validator callable that accepts the generated report and raises a structured exception on broken citations;
-4. deterministic fixtures/tests for empty, conflicting, incomplete, and normal reports;
-5. any model/provider configuration names, while keeping secrets out of returned errors.
+1. `CitationBackedReportGenerator`, which implements the shared `ReportGenerator` contract;
+2. a provenance-preserving citation builder used by web and evaluation workflows;
+3. `CitationValidator`, which raises safe structured errors for broken citations;
+4. `BoundedEvidenceSelector`, which limits model context while retaining the full run inventory;
+5. `GeminiReportGenerator`, an optional injected-client adapter for structured Gemini output.
 
-After M6 merges, the integration owner must:
+`DemoResearchWorkflow`, `TavilyResearchWorkflow`, and both M8 comparison workflows
+use the shared deterministic M6 generator, selector, citation builder, and
+validator. Gemini is selected only with `MODEL_PROVIDER=gemini`; no live model
+call is made by offline tests.
 
-1. build one `FullResearchWorkflow` with the production planner/executor/analyzer and M6 generator/validator;
-2. pass that workflow to `RunService` in the production composition root instead of `DemoResearchWorkflow`;
-3. inject the same generator and validator into M8's one-shot and iterative configurations;
-4. run the complete tests, web workflow, and M8 evaluation;
-5. confirm citation IDs in report content resolve to `report.citations` and that invalid reports fail visibly.
-
-No M6-specific environment variable is required by M7 itself. If M6 uses a non-local model, existing `MODEL_PROVIDER`, `MODEL_NAME`, and `MODEL_API_KEY` configuration applies. Live search uses `SEARCH_PROVIDER=tavily` and optional development `SEARCH_API_KEY`. The repository now includes Tavily live-provider construction. M6 must still replace the temporary deterministic report generator in `TavilyResearchWorkflow` before the live path should be presented as final report synthesis.
+No M6-specific environment variable is required by M7 itself. Gemini uses
+`MODEL_PROVIDER=gemini`, `MODEL_NAME`, and `MODEL_API_KEY` or `GEMINI_API_KEY`.
+Live search uses `SEARCH_PROVIDER=tavily` and optional development
+`SEARCH_API_KEY`. Environment variables must be exported before launch; the
+repository does not implicitly load `.env` files.
 
 ## Demo limitations and fallback behavior
 
 - `DemoResearchWorkflow` retrieves three frozen synthetic pages for any valid question. It exercises planning, retrieval, evidence extraction, reporting, citations, and rendering, but does not research the live web.
-- `DemoReportGenerator` formats extracted passages and does not claim M6-quality synthesis or factual verification.
-- Live Tavily mode is explicitly labeled as an evidence preview until M6 is wired. Long preview reports and passages are initially bounded in the browser, and additional evidence is grouped by source and progressively rendered.
+- The deterministic local generator labels evidence states and preserves provenance; it does not claim semantic summarization or factual verification.
+- Live Tavily mode uses bounded evidence selection and the M6 validator. Gemini remains optional; long evidence inventories remain available in the run while only selected passages enter report generation.
 - Runs live in process memory and disappear when the server restarts. This is appropriate for the deterministic demonstration, not durable multi-user deployment.
 - The standard-library WSGI server is a local development server. It is not hardened or scaled for public production traffic.
 - Unexpected exceptions are converted to safe errors; provider details and secrets are not returned to the browser.

@@ -12,6 +12,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+gemini = ["google-genai>=1.0"]
 
 [project.scripts]
 deep-search-agents = "deep_search_agents.ui.cli:main"

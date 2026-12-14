@@ -2,9 +2,12 @@ import io
 import json
 from wsgiref.util import setup_testing_defaults
 
+from deep_search_agents.config import load_config
 from deep_search_agents.ui.demo import DemoResearchWorkflow
+from deep_search_agents.ui.live import TavilyResearchWorkflow
 from deep_search_agents.ui.service import RunService
 from deep_search_agents.ui.web import create_app
+from deep_search_agents.reporting import CitationBackedReportGenerator
 
 
 def request(app, method="GET", path="/", payload=None):
@@ -66,6 +69,11 @@ def test_question_to_cited_report_api_flow_is_deterministic_and_offline():
     assert payload["result"]["evidence"]
     assert payload["result"]["documents"]
     assert "[citation-" in payload["result"]["report"]["content"]
+    assert payload["result"]["report"]["metadata"]["generator"] == "deterministic-citation-backed"
+    assert int(payload["result"]["report"]["metadata"]["full_evidence_count"]) >= int(
+        payload["result"]["report"]["metadata"]["selected_evidence_count"]
+    )
+    assert all(item["evidence_ids"] for item in payload["result"]["report"]["citations"])
 
     fetched = request(app, path=f"/api/runs/{payload['run_id']}")
     assert fetched["status"] == "200 OK"
@@ -138,7 +146,7 @@ def test_static_assets_and_health_endpoint_are_available():
     assert json.loads(health["body"]) == {
         "mode": "deterministic-local",
         "ready": True,
-        "report_generation": "evidence-preview",
+        "report_generation": "model-synthesis",
     }
 
 
@@ -146,7 +154,7 @@ def test_live_health_exposes_retrieval_and_report_generation_modes():
     app = create_app(
         RunService(DemoResearchWorkflow(), synchronous=True),
         mode="tavily-live",
-        report_generation="evidence-preview",
+        report_generation="model-synthesis",
     )
 
     health = request(app, path="/api/health")
@@ -154,5 +162,13 @@ def test_live_health_exposes_retrieval_and_report_generation_modes():
     assert json.loads(health["body"]) == {
         "mode": "tavily-live",
         "ready": True,
-        "report_generation": "evidence-preview",
+        "report_generation": "model-synthesis",
     }
+
+
+def test_tavily_workflow_composes_the_real_m6_generator_without_network_access():
+    workflow = TavilyResearchWorkflow(
+        load_config({"APP_ENV": "test", "SEARCH_PROVIDER": "tavily"})
+    )
+
+    assert isinstance(workflow.report_generator, CitationBackedReportGenerator)

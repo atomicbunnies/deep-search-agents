@@ -13,6 +13,7 @@ from deep_search_agents.domain import (
     ResearchQuestion,
     ResearchRun,
 )
+from deep_search_agents.evidence import BoundedEvidenceSelector
 from deep_search_agents.search import ResearchRunCoordinator
 
 
@@ -37,6 +38,7 @@ class OneShotBaseline:
         report_generator: ReportGenerator | None = None,
         citation_builder: CitationBuilder | None = None,
         report_validator: ReportValidator | None = None,
+        evidence_selector: BoundedEvidenceSelector | None = None,
     ) -> None:
         self.planner = planner
         self.coordinator = coordinator
@@ -44,6 +46,7 @@ class OneShotBaseline:
         self.report_generator = report_generator
         self.citation_builder = citation_builder
         self.report_validator = report_validator
+        self.evidence_selector = evidence_selector or BoundedEvidenceSelector()
         if report_generator is not None and citation_builder is None:
             raise ValueError("citation_builder is required when report_generator is configured")
 
@@ -56,10 +59,14 @@ class OneShotBaseline:
 
         report = run.report
         if self.report_generator is not None:
-            citations = tuple(self.citation_builder(run, evidence))  # type: ignore[misc]
-            report = self.report_generator.generate(question, evidence, citations)
+            selected = self.evidence_selector.select(question, evidence)
+            citations = tuple(self.citation_builder(run, selected))  # type: ignore[misc]
+            report = self.report_generator.generate(question, selected, citations)
             if self.report_validator is not None:
-                self.report_validator(report)
+                if hasattr(self.report_validator, "validate"):
+                    self.report_validator.validate(report, selected)
+                else:
+                    self.report_validator(report)
 
         return ResearchRun(
             run_id=run.run_id,

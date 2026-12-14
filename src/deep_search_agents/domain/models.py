@@ -642,17 +642,47 @@ class EvidenceBundle(Serializable):
 
 
 @dataclass(frozen=True)
+class ReportSection(Serializable):
+    """A structured report section with explicit evidence and citation links."""
+
+    section_id: str
+    title: str
+    content: str
+    objective_id: str = ""
+    evidence_ids: tuple[str, ...] = ()
+    citation_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "section_id", _require_text(self.section_id, "section_id"))
+        object.__setattr__(self, "title", _require_text(self.title, "title"))
+        object.__setattr__(self, "content", _require_text(self.content, "content"))
+        object.__setattr__(self, "objective_id", _optional_text(self.objective_id, "objective_id"))
+        object.__setattr__(self, "evidence_ids", _text_tuple(self.evidence_ids, "evidence_ids"))
+        object.__setattr__(self, "citation_ids", _text_tuple(self.citation_ids, "citation_ids"))
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "ReportSection":
+        return cls(**dict(data))
+
+
+@dataclass(frozen=True)
 class Citation(Serializable):
     citation_id: str
     source_url: str
     title: str = ""
     locator: str = ""
+    evidence_ids: tuple[str, ...] = ()
+    source_id: str = ""
+    claim_id: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "citation_id", _require_text(self.citation_id, "citation_id"))
         object.__setattr__(self, "source_url", _validate_url(self.source_url, "source_url"))
         object.__setattr__(self, "title", _optional_text(self.title, "title"))
         object.__setattr__(self, "locator", _optional_text(self.locator, "locator"))
+        object.__setattr__(self, "evidence_ids", _text_tuple(self.evidence_ids, "evidence_ids"))
+        object.__setattr__(self, "source_id", _optional_text(self.source_id, "source_id"))
+        object.__setattr__(self, "claim_id", _optional_text(self.claim_id, "claim_id"))
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Citation":
@@ -665,6 +695,8 @@ class ResearchReport(Serializable):
     content: str
     citations: tuple[Citation, ...] = ()
     unresolved_questions: tuple[str, ...] = ()
+    metadata: Mapping[str, str] = field(default_factory=dict)
+    sections: tuple[ReportSection, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.question, ResearchQuestion):
@@ -677,14 +709,24 @@ class ResearchReport(Serializable):
             "unresolved_questions",
             _text_tuple(self.unresolved_questions, "unresolved_questions"),
         )
+        object.__setattr__(self, "metadata", _string_mapping(self.metadata, "metadata"))
+        object.__setattr__(self, "sections", _tuple_value(self.sections, "sections"))
         if not all(isinstance(item, Citation) for item in self.citations):
             raise ValidationError("citations", "must contain Citation values")
+        if not all(isinstance(item, ReportSection) for item in self.sections):
+            raise ValidationError("sections", "must contain ReportSection values")
+        section_ids = [item.section_id for item in self.sections]
+        if len(section_ids) != len(set(section_ids)):
+            raise ValidationError("sections", "section IDs must be unique")
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "ResearchReport":
         values = dict(data)
         values["question"] = ResearchQuestion.from_dict(values["question"])
         values["citations"] = tuple(Citation.from_dict(item) for item in values.get("citations", ()))
+        values["sections"] = tuple(
+            ReportSection.from_dict(item) for item in values.get("sections", ())
+        )
         return cls(**values)
 
 

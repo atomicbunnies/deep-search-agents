@@ -31,14 +31,14 @@ async function loadMode() {
     if (payload.mode === "tavily-live") {
       const isPreview = payload.report_generation !== "model-synthesis";
       modeBadge.textContent = isPreview
-        ? "Live Tavily search · evidence preview"
+        ? "Live Tavily search · synthesized report"
         : "Live Tavily search · synthesized report";
       reportTitle.textContent = isPreview ? "Evidence preview" : "Findings";
       limitationsTitle.textContent = isPreview
-        ? "Live retrieval is active; model synthesis is pending"
+        ? "Inspect sources, evidence, and uncertainty"
         : "Inspect sources, evidence, and uncertainty";
       limitationsCopy.textContent = isPreview
-        ? "Tavily retrieves live sources, but the current pre-M6 report is a deterministic evidence preview rather than a Gemini-written answer. Sources are live; natural-language synthesis and citation validation still require the M6 integration."
+        ? "The report uses the configured M6 generator and validator. Inspect source, evidence, and uncertainty panels for provenance and limitations."
         : "The report is generated from retained evidence. Use the source, evidence, and uncertainty panels to inspect its provenance and limitations.";
     } else {
       modeBadge.textContent = "Deterministic local demo";

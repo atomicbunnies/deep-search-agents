@@ -58,6 +58,18 @@ class ConfigurationTests(unittest.TestCase):
         self.assertTrue(config.to_safe_dict()["search_api_key_configured"])
         self.assertTrue(config.to_safe_dict()["model_api_key_configured"])
 
+    def test_gemini_key_alias_configures_model_without_exposing_secret(self) -> None:
+        config = load_config(
+            {
+                "MODEL_PROVIDER": "gemini",
+                "MODEL_NAME": "gemini-test",
+                "GEMINI_API_KEY": "gemini-secret",
+            }
+        )
+
+        self.assertTrue(config.to_safe_dict()["model_api_key_configured"])
+        self.assertNotIn("gemini-secret", repr(config.to_safe_dict()))
+
     def test_invalid_values_raise_actionable_errors(self) -> None:
         invalid_cases = (
             ({"MAX_REQUESTS": "many"}, "MAX_REQUESTS"),
