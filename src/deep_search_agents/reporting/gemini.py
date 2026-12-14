@@ -88,15 +88,30 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
         model_name: str,
         api_key: str | None = None,
         client: Any | None = None,
+        timeout_seconds: float = 10.0,
     ) -> None:
         super().__init__()
         if not isinstance(model_name, str) or not model_name.strip():
             raise ConfigurationError("MODEL_NAME must not be empty", field_name="MODEL_NAME")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or timeout_seconds <= 0
+        ):
+            raise ConfigurationError(
+                "REQUEST_TIMEOUT_SECONDS must be positive",
+                field_name="REQUEST_TIMEOUT_SECONDS",
+            )
         self.model_name = model_name.strip()
-        self.client = client if client is not None else self._create_client(api_key)
+        self.timeout_seconds = float(timeout_seconds)
+        self.client = (
+            client
+            if client is not None
+            else self._create_client(api_key, self.timeout_seconds)
+        )
 
     @staticmethod
-    def _create_client(api_key: str | None) -> Any:
+    def _create_client(api_key: str | None, timeout_seconds: float) -> Any:
         if not api_key:
             raise ConfigurationError(
                 "MODEL_API_KEY or GEMINI_API_KEY is required for Gemini",
@@ -104,12 +119,19 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
             )
         try:
             from google import genai
+            from google.genai import types
         except ImportError as error:
             raise ConfigurationError(
                 "Gemini requires the optional 'google-genai' dependency",
                 field_name="MODEL_PROVIDER",
             ) from error
-        return genai.Client(api_key=api_key)
+        return genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=max(1, int(timeout_seconds * 1000)),
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
 
     def generate(
         self,
@@ -261,6 +283,7 @@ class GeminiReportGenerator(CitationBackedReportGenerator):
                 return interactions.create(
                     model=self.model_name,
                     input=prompt,
+                    timeout=self.timeout_seconds,
                     response_format={
                         "type": "text",
                         "mime_type": "application/json",

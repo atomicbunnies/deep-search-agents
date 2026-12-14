@@ -19,6 +19,7 @@ def create_report_generator(config: AppConfig, *, client: Any | None = None):
             model_name=config.model_name,
             api_key=config.model_api_key,
             client=client,
+            timeout_seconds=config.request_timeout_seconds,
         )
     raise ConfigurationError(
         f"unsupported MODEL_PROVIDER: {config.model_provider}",

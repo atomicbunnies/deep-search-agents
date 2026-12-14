@@ -81,6 +81,7 @@ def test_gemini_adapter_validates_mocked_structured_output():
     assert report.citations[0].citation_id == "citation-1"
     assert report.metadata["citation_correction_attempts"] == "0"
     assert client.calls[0]["model"] == "gemini-test"
+    assert client.calls[0]["timeout"] == 10.0
     assert "evidence_id=evidence-1" in client.calls[0]["input"]
     assert client.calls[0]["response_format"] == {
         "type": "text",

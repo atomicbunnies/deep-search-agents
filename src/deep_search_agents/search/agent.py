@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -26,6 +27,7 @@ from deep_search_agents.planning.planner import normalize_query
 
 
 Clock = Callable[[], float]
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -212,6 +214,7 @@ class ResearchRunCoordinator:
 
             actions[index] = replace(actions[index], status="running")
             queries_started += 1
+            action_started = self.clock()
             try:
                 returned = tuple(self.search_provider.search(query))
                 if not all(isinstance(result, SearchResult) for result in returned):
@@ -225,15 +228,23 @@ class ResearchRunCoordinator:
                     details={"error_code": errors[-1]["code"]},
                 )
                 continue
-
-            raw_results.extend(returned)
-            successful_queries += 1
-            actions[index] = replace(
-                actions[index],
-                status="completed",
-                message="search action completed",
-                details={"result_count": len(returned)},
-            )
+            else:
+                raw_results.extend(returned)
+                successful_queries += 1
+                actions[index] = replace(
+                    actions[index],
+                    status="completed",
+                    message="search action completed",
+                    details={"result_count": len(returned)},
+                )
+            finally:
+                LOGGER.info(
+                    "research run %s action=%s type=search status=%s duration_ms=%s",
+                    run_id,
+                    action_id,
+                    actions[index].status,
+                    round(max(0.0, self.clock() - action_started) * 1000, 3),
+                )
 
         try:
             normalized = normalize_and_deduplicate(tuple(raw_results))
@@ -272,6 +283,7 @@ class ResearchRunCoordinator:
 
             actions[action_index] = replace(actions[action_index], status="running")
             pages_started += 1
+            action_started = self.clock()
             try:
                 batch = collect_pages((item,), self.page_fetcher)
                 if batch.failures:
@@ -304,6 +316,14 @@ class ResearchRunCoordinator:
                     status="failed",
                     message="page fetch action failed",
                     details={"error_code": errors[-1]["code"]},
+                )
+            finally:
+                LOGGER.info(
+                    "research run %s action=%s type=fetch status=%s duration_ms=%s",
+                    run_id,
+                    action_id,
+                    actions[action_index].status,
+                    round(max(0.0, self.clock() - action_started) * 1000, 3),
                 )
 
         status = "completed" if successful_queries else "failed"

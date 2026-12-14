@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from typing import Protocol
+from typing import Any, Protocol
 
 from deep_search_agents.domain import (
     Citation,
+    DeepSearchError,
     Evidence,
     EvidenceAnalyzer,
     Planner,
@@ -19,6 +22,9 @@ from deep_search_agents.domain import (
 )
 from deep_search_agents.evidence import BoundedEvidenceSelector
 from deep_search_agents.search.collection import canonicalize_url
+
+
+LOGGER = logging.getLogger(__name__)
 
 
 class ResearchExecutor(Protocol):
@@ -98,14 +104,74 @@ class FullResearchWorkflow:
         self.evidence_selector = evidence_selector or BoundedEvidenceSelector()
 
     def run(self, question: ResearchQuestion, run_id: str) -> ResearchRun:
-        plan = self.planner.plan(question)
-        run = self.executor.execute(plan, run_id=run_id)
-        evidence = tuple(self.evidence_analyzer.analyze(question, run.documents))
-        selected = self.evidence_selector.select(question, evidence)
-        citations = tuple(self.citation_builder(run, selected))
-        report = self.report_generator.generate(question, selected, citations)
+        workflow_started = time.monotonic()
+        stage_timings: dict[str, float] = {}
+
+        def finish_stage(stage: str, started: float, status: str) -> float:
+            duration_ms = round(max(0.0, time.monotonic() - started) * 1000, 3)
+            stage_timings[stage] = duration_ms
+            LOGGER.info(
+                "research run %s stage=%s status=%s duration_ms=%s",
+                run_id,
+                stage,
+                status,
+                duration_ms,
+            )
+            return duration_ms
+
+        def timed(stage: str, operation: Callable[[], Any]) -> Any:
+            started = time.monotonic()
+            try:
+                result = operation()
+            except DeepSearchError as error:
+                duration_ms = finish_stage(stage, started, "failed")
+                error.details.update({"stage": stage, "duration_ms": duration_ms})
+                raise
+            except Exception:
+                finish_stage(stage, started, "failed")
+                raise
+            finish_stage(stage, started, "completed")
+            return result
+
+        plan = timed("planning", lambda: self.planner.plan(question))
+        run = timed("retrieval", lambda: self.executor.execute(plan, run_id=run_id))
+        evidence = timed(
+            "evidence_analysis",
+            lambda: tuple(self.evidence_analyzer.analyze(question, run.documents)),
+        )
+        selected = timed(
+            "evidence_selection",
+            lambda: self.evidence_selector.select(question, evidence),
+        )
+        citations = timed(
+            "citation_building",
+            lambda: tuple(self.citation_builder(run, selected)),
+        )
+        report = timed(
+            "report_generation",
+            lambda: self.report_generator.generate(question, selected, citations),
+        )
         if not isinstance(report, ResearchReport):
             raise TypeError("report generator returned an invalid ResearchReport")
+        if self.report_validator is not None:
+            validator = self.report_validator
+            def validate_report() -> None:
+                if hasattr(validator, "validate"):
+                    validator.validate(report, selected)
+                else:
+                    validator(report)
+
+            timed("report_validation", validate_report)
+        total_duration_ms = round(
+            max(0.0, time.monotonic() - workflow_started) * 1000,
+            3,
+        )
+        LOGGER.info(
+            "research run %s stage=total status=completed duration_ms=%s stages=%s",
+            run_id,
+            total_duration_ms,
+            stage_timings,
+        )
         report = replace(
             report,
             metadata={
@@ -117,12 +183,6 @@ class FullResearchWorkflow:
                 "selection_max_characters": str(self.evidence_selector.config.max_characters),
             },
         )
-        if self.report_validator is not None:
-            validator = self.report_validator
-            if hasattr(validator, "validate"):
-                validator.validate(report, selected)
-            else:
-                validator(report)
         return replace(run, evidence=evidence, report=report)
 
     execute = run
