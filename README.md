@@ -225,6 +225,11 @@ real-world accuracy or superiority.
 - [Recorded metric visualization](artifacts/m9/offline-evaluation-b3e0035/metrics.svg)
 - [Versioned evaluation dataset](evaluation_data/v1/cases.json)
 
+## Final Project Deliverables
+
+- [Final project report](artifacts/final/deep-search-agents-final-report.pdf)
+- [Presentation slides](artifacts/final/deep-search-agents-final-presentation.pptx)
+
 ## Technical documentation
 
 - [CRISP-DM methodology](docs/crisp-dm.md)
