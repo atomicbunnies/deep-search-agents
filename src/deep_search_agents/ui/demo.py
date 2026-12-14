@@ -18,6 +18,7 @@ from deep_search_agents.domain import (
 )
 from deep_search_agents.evidence import DeterministicEvidenceAnalyzer
 from deep_search_agents.planning import DeterministicSearchPlanner
+from deep_search_agents.reporting import CitationBackedReportGenerator, CitationValidator
 from deep_search_agents.search import ResearchRunCoordinator, RunLimits
 from deep_search_agents.ui.workflow import FullResearchWorkflow, default_citation_builder
 
@@ -55,27 +56,8 @@ class DemoPageFetcher:
             raise ProviderError("demo-fetcher", "demo source was not found") from error
 
 
-class DemoReportGenerator:
-    """Render extracted passages without pretending to be M6 synthesis."""
-
-    def generate(
-        self,
-        question: ResearchQuestion,
-        evidence: Sequence[Evidence],
-        citations: Sequence[Citation],
-    ) -> ResearchReport:
-        citation_ids = {item.source_url: item.citation_id for item in citations}
-        findings = [
-            f"{item.passage} [{citation_ids[item.source_url]}]"
-            for item in evidence
-            if item.source_url in citation_ids
-        ]
-        content = "\n\n".join(findings) if findings else "No evidence was available."
-        unresolved = ()
-        words = question.text.rstrip("?.!").split()
-        if len(words) < 4 or (words and words[-1].casefold() in {"it", "this", "that"}):
-            unresolved = ("The question contains an unclear scope or reference.",)
-        return ResearchReport(question, content, tuple(citations), unresolved)
+class DemoReportGenerator(CitationBackedReportGenerator):
+    """Compatibility alias for the real deterministic M6 report generator."""
 
 
 class DemoEvidenceAnalyzer:
@@ -162,8 +144,9 @@ class DemoResearchWorkflow:
             DeterministicSearchPlanner(),
             coordinator,
             DemoEvidenceAnalyzer(),
-            DemoReportGenerator(),
+            CitationBackedReportGenerator(),
             default_citation_builder,
+            report_validator=CitationValidator(),
         )
         return workflow.run(question, run_id)
 

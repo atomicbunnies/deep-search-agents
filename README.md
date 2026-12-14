@@ -51,10 +51,9 @@ deep-search-web
 ```
 
 Then open `http://127.0.0.1:8000`. The local demo accepts a question, exposes
-observable run progress, and renders a cited report with source and evidence
-views without network access or API keys. See the [M7 web interface](docs/web-interface.md)
-for the API contract, architecture, configuration, limitations, and exact M6
-integration steps.
+observable run progress, and renders a validated cited report with source and
+evidence views without network access or API keys. See the [M7 web interface](docs/web-interface.md)
+for the API contract, architecture, configuration, limitations, and M6 wiring.
 
 To use live Tavily retrieval, export the repository-root `.env` and select
 live mode:
@@ -68,6 +67,12 @@ deep-search-web --mode live
 
 Development mode supports Tavily's rate-limited keyless access. Add a Tavily
 key as `SEARCH_API_KEY` for the free monthly allowance or before production.
+
+The live path uses deterministic M6 report synthesis by default. To enable the
+optional Gemini adapter, install `python -m pip install -e ".[dev,gemini]"`,
+set `MODEL_PROVIDER=gemini`, `MODEL_NAME`, and `MODEL_API_KEY` (or
+`GEMINI_API_KEY`), then export the environment before launch. Tests use injected
+mock clients and never call Gemini.
 
 Run the test commands from the repository root after activating the virtual
 environment and completing the editable installation above. The installation
@@ -89,8 +94,9 @@ The project remains dependency-light and supports deterministic offline
 evaluation, evidence analysis, and citation-backed report generation. The
 deterministic implementation does not claim semantic LLM reasoning,
 independent source authority, or factual verification beyond explicit evidence
-states. Live Tavily retrieval is an explicit optional mode; the final
-production report composition remains subject to the M6 integration checks.
+states. Live Tavily retrieval is an explicit optional mode; production report
+composition uses the shared M6 generator, bounded selector, citation builder,
+and validator. Gemini remains an explicitly configured optional provider.
 
 See [Configuration](docs/configuration.md) for supported environment variables,
 safe local defaults, and secret-handling guidance.

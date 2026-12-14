@@ -28,7 +28,7 @@ class WebApplication:
         service: RunService,
         *,
         mode: str = "deterministic-local",
-        report_generation: str = "evidence-preview",
+        report_generation: str = "model-synthesis",
     ) -> None:
         self.service = service
         self.mode = mode
@@ -135,7 +135,7 @@ def create_app(
     service: RunService,
     *,
     mode: str = "deterministic-local",
-    report_generation: str = "evidence-preview",
+    report_generation: str = "model-synthesis",
 ) -> WebApplication:
     return WebApplication(
         service,

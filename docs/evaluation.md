@@ -44,7 +44,7 @@ Metric formulas are exported in `METRIC_DEFINITIONS` and copied into every `resu
 | Metric | Definition | Important limitation |
 |---|---|---|
 | Retrieval coverage | Expected annotated source URLs retrieved / expected source URLs | The small reference set is not exhaustive relevance judgment. |
-| Citation completeness | Unique evidence source URLs cited / unique evidence source URLs | Measures source use, not whether every prose claim is supported. M6 may add claim-level validation. |
+| Citation completeness | Unique evidence source URLs cited / unique evidence source URLs | Measures source use, not whether every prose claim is semantically entailed. M6 validates provenance links. |
 | Citation correctness | Citations resolving to retrieved/evidence URLs / all citations | Link/provenance correctness only; not entailment or factual truth. |
 | Source diversity | Unique hostnames / unique retrieved URLs | Different hostnames do not guarantee independent ownership or viewpoints. |
 | Duplicate rate | `1 - unique canonical result URLs / raw result count` | Provider result counts must be retained in action metadata. |
@@ -52,7 +52,7 @@ Metric formulas are exported in `METRIC_DEFINITIONS` and copied into every `resu
 | Query, page, round, and error counts | Counts from the retained execution trace | Resource-use measures, not quality scores. |
 | Execution time | Monotonic wall-clock duration per case | Hardware/provider dependent; do not compare machines as if this were model quality. |
 
-Missing prerequisites produce JSON `null`, not a misleading zero. In particular, citation metrics remain unavailable when no M6 report exists.
+Missing prerequisites produce JSON `null`, not a misleading zero. Citation metrics are measured only for validated M6 reports.
 API token/cost metrics are intentionally absent from the offline protocol because it makes no API calls and the current providers expose no common usage record. A live provider experiment may add them only when usage is captured from actual responses; configured or guessed prices must not be reported as measured cost.
 
 ## Human review
@@ -68,7 +68,7 @@ The default experiment includes four configurations:
 - `no_iteration_ablation` disables gap-driven continuation while preserving the iterative wrapper. It isolates iteration/planning behavior.
 - `page_limit_1` is a sensitivity run with a one-page-per-round limit, compared with the candidate's three-page limit.
 
-The offline fixture report generator exists only to exercise the common report/citation boundary until M6 lands. Both systems use the same instance type and citation format. At integration, inject M6's report generator and citation validator into both workflows; do not maintain a separate evaluation report schema.
+Both systems now use the same deterministic M6 report generator, bounded evidence selector, citation builder, and citation validator. The legacy fixture generator remains available only for isolated fixture tests; it is not used by the default evaluation configurations.
 
 Deferred alternatives include an LLM-only answer, a different search provider, a semantic reranker, and a second model family. They would introduce unavailable credentials, model/provider confounds, or non-determinism and are not fair tests of iteration in the current scope. They are appropriate follow-up experiments after the production providers are stable.
 
@@ -84,7 +84,7 @@ The generated summary lists every actual incomplete run. Use this failure taxono
 | Retrieval | Relevant source is outside the frozen corpus or provider top-k | Lower coverage | Report coverage against annotations; expand only in a separately versioned dataset |
 | Fetch | Provider error, invalid page, or action budget | Missing document with a retained structured error | Preserve partial run; retry only in a separately identified configuration |
 | Evidence | Lexical extractor labels a passage candidate without entailment | Unsupported interpretation risk | Human entailment review; do not equate ranking with truth |
-| Citation | Missing/broken report reference or M6 validator unavailable | Citation metrics become null or validation fails | Inject M6-2 validator into both systems before final citation claims |
+| Citation | Missing/broken report reference or validator failure | Citation metrics become null or the run fails visibly | Preserve the failed record and inspect the M6 validation error |
 | Infrastructure | Credentials, rate limit, timeout, or deployment failure | Incomplete run and biased averages if dropped | Keep the failed record; report completion rate and local fallback |
 
 The primary threats are the small synthetic corpus, incomplete relevance annotations, lexical fixture search, hostname-as-diversity proxy, no inter-rater reliability measurement, correlated project-authored cases, and runtime sensitivity to the execution environment. The deterministic run proves replayability and integration behavior, not real-web generalization or factual superiority.
@@ -104,12 +104,10 @@ No component is trained or retrained in M8. The deterministic planner and rankin
 
 Cloud deployment is deferred to the M7/M9 owners because M8 does not own the website or infrastructure. The supported fallback is the documented local command with frozen data and no credentials. Before claiming cloud availability, record the deployed URL, provider configuration, secret management, region, and a successful end-to-end evaluation run. This documented gap must remain visible if deployment is not completed.
 
-## M6 integration checklist
+## M6 integration status
 
-M8 can run in parallel with M6, but final citation claims depend on M6-2. When M6 merges:
-
-1. inject the same M6 generator and citation validator into baseline and iterative workflows;
-2. replace the evaluation-only fixture generator in the default integration wiring;
-3. rerun all tests and the evaluation command;
-4. verify that broken citations fail validation and that null citation metrics become measured values;
-5. preserve the resulting JSON/CSV/SVG/summary together for the report.
+The default baseline and iterative workflows use the shared M6 components and
+retain the complete evidence inventory while bounding report context. The
+offline evaluation command was rerun after integration and produced validated
+citation metrics with no incomplete runs. Generated JSON/CSV/SVG/summary files
+remain reproducible artifacts and must be preserved for final analysis.

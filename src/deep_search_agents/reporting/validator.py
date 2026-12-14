@@ -79,11 +79,25 @@ class CitationValidator:
             if citation.source_id:
                 source = source_by_id.get(citation.source_id)
                 if source is None:
-                    raise ValidationError(
-                        "citations",
-                        f"citation {citation.citation_id} references unknown source {citation.source_id}",
+                    if source_values:
+                        raise ValidationError(
+                            "citations",
+                            f"citation {citation.citation_id} references unknown source {citation.source_id}",
+                        )
+                    source_matches_evidence = any(
+                        linked.source_id == citation.source_id
+                        and canonicalize_url(citation.source_url)
+                        in {canonicalize_url(linked.source_url)}
+                        | {canonicalize_url(url) for url in linked.source_urls}
+                        for linked in evidence_values
+                        if linked.evidence_id in citation.evidence_ids
                     )
-                if canonicalize_url(source.url) != canonicalize_url(citation.source_url):
+                    if not source_matches_evidence:
+                        raise ValidationError(
+                            "citations",
+                            f"citation {citation.citation_id} references unknown source {citation.source_id}",
+                        )
+                elif canonicalize_url(source.url) != canonicalize_url(citation.source_url):
                     raise ValidationError(
                         "citations",
                         f"citation {citation.citation_id} URL does not match source {citation.source_id}",

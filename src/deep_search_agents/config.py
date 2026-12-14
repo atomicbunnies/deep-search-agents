@@ -250,7 +250,7 @@ class AppConfig:
             max_response_bytes=_integer(values, "MAX_RESPONSE_BYTES", 1_000_000),
             storage_path=_text(values, "STORAGE_PATH", ".deep_search_runs"),
             search_api_key=_secret(values, "SEARCH_API_KEY"),
-            model_api_key=_secret(values, "MODEL_API_KEY"),
+            model_api_key=_secret(values, "MODEL_API_KEY") or _secret(values, "GEMINI_API_KEY"),
         )
 
     def to_safe_dict(self) -> dict[str, Any]:

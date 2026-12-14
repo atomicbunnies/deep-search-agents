@@ -17,8 +17,9 @@ from deep_search_agents.domain import (
 )
 from deep_search_agents.evaluation.baseline import OneShotBaseline
 from deep_search_agents.evaluation.models import EvaluationCase, SystemConfiguration
-from deep_search_agents.evidence import DeterministicEvidenceAnalyzer
+from deep_search_agents.evidence import BoundedEvidenceSelector, DeterministicEvidenceAnalyzer
 from deep_search_agents.planning import DeterministicSearchPlanner
+from deep_search_agents.reporting import CitationBackedReportGenerator, CitationValidator
 from deep_search_agents.search import (
     GapAssessment,
     IterativeSearchAgent,
@@ -28,9 +29,13 @@ from deep_search_agents.search import (
     RunLimits,
 )
 from deep_search_agents.testing import FakePageFetcher
+from deep_search_agents.ui.workflow import default_citation_builder
 
 
 _TOKENS = re.compile(r"[a-z0-9]+")
+_M6_REPORT_GENERATOR = CitationBackedReportGenerator()
+_M6_CITATION_VALIDATOR = CitationValidator()
+_M6_EVIDENCE_SELECTOR = BoundedEvidenceSelector()
 
 
 def _tokens(value: str) -> set[str]:
@@ -151,8 +156,10 @@ def baseline_workflow(case: EvaluationCase) -> ResearchRun:
         planner,
         coordinator,
         evidence_analyzer=analyzer,
-        report_generator=FixtureReportGenerator(),
-        citation_builder=_citations,
+        report_generator=_M6_REPORT_GENERATOR,
+        citation_builder=default_citation_builder,
+        report_validator=_M6_CITATION_VALIDATOR,
+        evidence_selector=_M6_EVIDENCE_SELECTOR,
     ).run(case.question, run_id=f"baseline-{case.case_id}")
 
 
@@ -165,8 +172,10 @@ def _iterative_workflow(
         planner.plan(case.question), run_id=f"agent-{case.case_id}"
     )
     evidence = tuple(analyzer.analyze(case.question, run.documents))
-    citations = _citations(run, evidence)
-    report = FixtureReportGenerator().generate(case.question, evidence, citations)
+    selected = _M6_EVIDENCE_SELECTOR.select(case.question, evidence)
+    citations = default_citation_builder(run, selected)
+    report = _M6_REPORT_GENERATOR.generate(case.question, selected, citations)
+    _M6_CITATION_VALIDATOR.validate(report, selected)
     return replace(run, evidence=evidence, report=report)
 
 
