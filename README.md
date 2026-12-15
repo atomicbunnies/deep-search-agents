@@ -230,6 +230,7 @@ real-world accuracy or superiority.
 
 - [Final project report](artifacts/final/deep-search-agents-final-report.pdf)
 - [Presentation slides](artifacts/final/deep-search-agents-final-presentation.pptx)
+- [Final Presentation & Live Demo (YouTube)](https://youtu.be/PmSVQo7oswg)
 
 ## Technical documentation
 
